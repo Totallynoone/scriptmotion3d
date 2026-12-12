@@ -42,3 +42,10 @@ No license has been selected yet. Do not assume the code or any future assets ar
 - Live parser diagnostics show recognized actions and ignored/negated phrases.
 - Common negation is handled deterministically; standalone left/right, stop/look/pause, and weaponless pull/equip no longer trigger actions.
 - Adjacent-clip blending samples both edges of the transition window. Browser verification remains pending.
+
+
+### v0.4 clip editing update
+- Timeline clips can be reordered left/right, duplicated, deleted, and followed by an inserted Idle clip.
+- Structural edits recalculate contiguous timing and world-space position/yaw from the start of the sequence.
+- The version-1 project JSON schema is unchanged; saved clip order and durations are restored as the authoritative edited timeline.
+- Browser and mobile touch verification remain pending.
