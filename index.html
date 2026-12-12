@@ -241,7 +241,7 @@
     // 1. PRESETS & ACTION DEFINITIONS
     // =========================================================================
     const SCRIPT_PRESETS = {
-      ambush: "A soldier walks forward into the ruins, notices an enemy ahead, crouches cautiously, draws his sword and attacks with a heavy slash, then jumps back.",
+      ambush: "A soldier runs forward, draws his sword, attacks with a heavy slash, then jumps back.",
       patrol: "Knight walks forward, turns left, walks forward, waves friendly, turns right, and stands idle.",
       combo: "Soldier runs forward, jumps high, lands and slashes with sword, turns right, attacks again, and waves victory."
     };
@@ -253,6 +253,7 @@
       turnLeft:  { label: "Turn Left",  duration: 0.9, color: "#a855f7", badge: "bg-purple-500/20 text-purple-300 border-purple-500/40" },
       turnRight: { label: "Turn Right", duration: 0.9, color: "#c084fc", badge: "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40" },
       jump:      { label: "Jump",       duration: 1.1, color: "#10b981", badge: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" },
+      jumpBack:  { label: "Jump Back",   duration: 1.1, color: "#0d9488", badge: "bg-teal-500/20 text-teal-300 border-teal-500/40" },
       crouch:    { label: "Notice/Crouch", duration: 1.2, color: "#f59e0b", badge: "bg-amber-500/20 text-amber-300 border-amber-500/40" },
       draw:      { label: "Draw Sword", duration: 0.9, color: "#fb923c", badge: "bg-orange-500/20 text-orange-300 border-orange-500/40" },
       attack:    { label: "Slash Attack", duration: 1.2, color: "#f43f5e", badge: "bg-rose-500/20 text-rose-300 border-rose-500/40" },
@@ -603,7 +604,7 @@
         } else if (/\bturn(s|ed|ing)?\s+right\b|\bright\b/.test(clause)) {
           actions.push("turnRight");
         } else if (/\b(jump|jumps|jumping|leap|leaps|hop|hops)\b/.test(clause)) {
-          actions.push("jump");
+          actions.push(/\b(back|backward|backwards)\b/.test(clause) ? "jumpBack" : "jump");
         } else if (/\b(notice|notices|spot|spots|crouch|crouches|crouching|duck|sneak|sneaks|alert)\b/.test(clause)) {
           actions.push("crouch");
         } else if (/\b(draw|draws|drawing|unsheathe|unsheathes|equip|equips|pull)\b/.test(clause)) {
@@ -655,11 +656,12 @@
           endYaw = yaw + Math.PI / 2;
         } else if (type === "turnRight") {
           endYaw = yaw - Math.PI / 2;
-        } else if (type === "jump") {
+        } else if (type === "jump" || type === "jumpBack") {
+          const direction = type === "jumpBack" ? -1 : 1;
           const dist = 0.85;
           endPos = {
-            x: posX + Math.sin(yaw) * dist,
-            z: posZ + Math.cos(yaw) * dist
+            x: posX + Math.sin(yaw) * dist * direction,
+            z: posZ + Math.cos(yaw) * dist * direction
           };
         } else if (type === "draw") {
           swordDrawn = true;
@@ -800,7 +802,7 @@
         rHipX = -stepWave * 0.28;
         lKneeX = Math.max(0, -stepWave) * 0.35;
         rKneeX = Math.max(0, stepWave) * 0.35;
-      } else if (seg.type === "jump") {
+      } else if (seg.type === "jump" || seg.type === "jumpBack") {
         // Parabolic arc
         const jumpHeight = Math.sin(p * Math.PI) * 1.15;
         const crouchPrep = p < 0.18 ? Math.sin((p / 0.18) * Math.PI) * 0.16 : 0;
@@ -863,7 +865,7 @@
 
         // Trigger target dummy impact flash if knight is close enough to dummy
         const distToDummy = Math.hypot(worldX - dummyGroup.position.x, worldZ - dummyGroup.position.z);
-        if (state.showProps && distToDummy < 2.3 && p > 0.48 && p < 0.85) {
+        if (state.showProps && distToDummy < 2.6 && p > 0.48 && p < 0.85) {
           const hitWave = Math.sin(((p - 0.48) / 0.37) * Math.PI);
           dummyGroup.rotation.x = hitWave * 0.32;
           dummyBodyMat.emissive.setHex(0x991b1b);
@@ -1260,6 +1262,7 @@
         };
 
         recorder.onstop = () => {
+          stream.getTracks().forEach(track => track.stop());
           const blob = new Blob(chunks, { type: "video/webm" });
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
