@@ -743,6 +743,28 @@
         } else if (clip.type === "draw" || clip.type === "attack") {
           swordDrawn = true;
         }
+
+        // Stop forward locomotion at the dummy's collision radius so repeated
+        // Walk/Run/Jump clips cannot pass through the target.
+        if (clip.type === "walk" || clip.type === "run" || clip.type === "jump") {
+          const radius = 0.9;
+          const moveX = endPos.x - posX;
+          const moveZ = endPos.z - posZ;
+          const toDummyX = dummyGroup.position.x - posX;
+          const toDummyZ = dummyGroup.position.z - posZ;
+          const a = moveX * moveX + moveZ * moveZ;
+          const b = -2 * (toDummyX * moveX + toDummyZ * moveZ);
+          const c = toDummyX * toDummyX + toDummyZ * toDummyZ - radius * radius;
+          const discriminant = b * b - 4 * a * c;
+          if (a > 0.000001 && c > 0 && discriminant >= 0) {
+            const enterT = (-b - Math.sqrt(discriminant)) / (2 * a);
+            if (enterT >= 0 && enterT <= 1) {
+              const safeT = Math.max(0, enterT - 0.015);
+              endPos = { x: posX + moveX * safeT, z: posZ + moveZ * safeT };
+            }
+          }
+        }
+
         endPos.x = Math.max(-6, Math.min(6, endPos.x));
         endPos.z = Math.max(-6, Math.min(6, endPos.z));
         clip.startTime = cursor;
