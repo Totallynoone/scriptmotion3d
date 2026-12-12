@@ -210,3 +210,30 @@ These are source-level observations, not all confirmed runtime failures. Test th
 ### Source-level verification only
 - Static checks cover structural-edit handlers, full timeline recalculation, project schema preservation, imported clip order, protected source sections, and JavaScript syntax parsing.
 - No browser execution or touch-device testing was performed. Actual control hit targets, horizontal scrolling, visual highlighting, playback after reordering, and JSON download/import behaviour remain unverified.
+
+
+## 11. Changes log — 2026-12-12 (v0.4.1 QA bugfix)
+
+### Changed
+- Confirmed that the v0.4 source already contained the Save Project and Load Project HTML elements, the hidden JSON file input, and their click/change listeners. The controls had been placed in a separate row below the preset controls, rather than alongside the main Generate Scene action. Moved the actual buttons and file input into the Generate Scene action row so they are visible beside it; retained the existing version-1 JSON download/import handlers.
+- Made the timeline rebuild origin explicit and immutable for each rebuild: X=0, Z=-1.2, yaw=0, with sword state reset. Every clip's start/end transform is then recomputed in sequence from that origin.
+- Replaced proximity-only dummy hit feedback with a combined reach-and-facing test. An attack now requires distance <2.3 units and a forward-vector dot product >0.5 (roughly within a 60-degree forward cone), as well as the existing attack animation window.
+- Added timeline block CSS for centered clip labels, clean borders, hover/pressed feedback, and a stronger selected-clip border.
+- Updated the visible prototype version to v0.4.1.
+
+### Untouched
+- Character rig and geometry.
+- Parser and parser diagnostics.
+- Pose blending and the pose sampling architecture.
+- WebM recording workflow.
+- Three.js r128, external dependencies, and the single-file index.html architecture.
+- Project JSON format/version and its validation rules.
+
+### Verification
+- Fetched the current main branch source before editing.
+- Confirmed exactly one saveProjectBtn, one loadProjectBtn, and one loadProjectInput element in the replacement HTML.
+- Confirmed explicit event listeners for Save Project click, Load Project click, and JSON file-input change.
+- Parsed the complete inline JavaScript successfully with the JavaScript parser (new Function syntax check).
+- Confirmed the attack hit test includes both the <2.3 distance threshold and the forward-facing dot-product threshold.
+- Confirmed timeline CSS includes centered headings, hover/active states, and a distinct selected state.
+- No browser execution or live 3D playback test was performed. Actual browser downloads, file picker behaviour, spatial movement after repeated clips, dummy hit visuals, and mobile layout still require runtime QA. The facing vector assumes the same +Z-forward/yaw convention used by the timeline movement calculations.
