@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-12  
 **Repository:** https://github.com/Totallynoone/scriptmotion3d  
 **Default branch:** `main`  
-**Current UI milestone:** Prototype v0.3
+**Current UI milestone:** Prototype v0.4
 
 This file is the working handoff for another AI developer. Read this before changing the application. Treat the repository source as authoritative; do not assume features are complete merely because they are listed here.
 
@@ -76,7 +76,7 @@ These are source-level observations, not all confirmed runtime failures. Test th
 - Movement distances, turn angles, and jump height are hard-coded. There are no user-editable action parameters.
 - Sword visibility changes discretely during the draw action; there is no detailed draw/sheath animation or collision.
 - The dummy reaction is a proximity/time-window visual effect, not actual hit detection, weapon contact, or combat simulation.
-- Timeline selection seeks to the beginning of a clip, but there is no drag-to-reorder, duplicate, delete, split, or trim-handle editing yet.
+- Timeline clips can be moved left/right, duplicated, deleted (the final remaining clip is protected), and a new Idle clip can be inserted. Each structural edit rebuilds contiguous timing and recomputes root positions, yaw, and sword-state progression from the start of the sequence.
 
 ### Save/load
 - Project JSON is versioned and validates the expected shape and clip sequence.
@@ -111,7 +111,7 @@ These are source-level observations, not all confirmed runtime failures. Test th
 1. Browser-verify updated blend-window edge sampling at every action boundary, including short clips, turns, jump transitions, and draw/attack sword state.
 2. Expand parser diagnostics and refine deterministic parser rules/negation based on real scripts.
 4. Add action parameters: distance, speed, turn angle, jump height, and optional target.
-5. Add clip operations: reorder, duplicate, delete, and insert.
+5. Add drag-and-drop clip reordering, split/trim handles, and richer per-clip editing.
 
 ### P2 — Make it a useful editor
 1. Add keyframe editing or a compact curve/timeline representation.
@@ -191,3 +191,22 @@ These are source-level observations, not all confirmed runtime failures. Test th
 - Static checks cover transition edge sampling, parser rules/negators, diagnostics wiring, preset preservation, and protected sections being present.
 - No browser execution or visual playback test was performed. User-reported ambush, JumpBack, and patrol results remain prior QA observations and are not re-certified here.
 - Required live checks: all six supplied parser strings, ambush/patrol/combo presets, walk→attack scrubbing at the boundary, and short-clip/turn/jump/draw→attack transitions.
+
+
+## 10. Changes log — 2026-12-12 (P1 clip operations)
+
+### Changed
+- Added per-clip left/right reorder, duplicate, and delete controls directly on taller timeline blocks. The final remaining clip cannot be deleted, preventing an empty animation state.
+- Added an Insert Idle Clip control; insertion occurs immediately after the selected clip (or at the end if none is selected).
+- Timeline blocks are horizontally scrollable with a 154px minimum width and 80px track height for mobile tap targets. Hover/focus/selection states highlight the active clip.
+- Added `recalculateTimeline()` as the single source of truth for clip metadata, contiguous start/end times, root start/end positions, yaw, and sword state. It recalculates the complete sequence from the initial world transform after every structural edit and duration change.
+- Re-rendering updates the visual track, cue pills, scrubber maximum, duration labels, and selected clip state.
+- Preserved project JSON format version 1 (`script` plus `clips: [{type,duration}]`). Loading now treats the saved clips array as authoritative, so edited order, duplicates, deletions, and inserted Idle clips survive a save/load round-trip without changing the source script.
+- UI version label updated to v0.4.
+
+### Untouched
+- Character rig, camera, props, pose blending/evaluation, parser rules, recording workflow, Three.js r128, CDN dependencies, and single-file architecture.
+
+### Source-level verification only
+- Static checks cover structural-edit handlers, full timeline recalculation, project schema preservation, imported clip order, protected source sections, and JavaScript syntax parsing.
+- No browser execution or touch-device testing was performed. Actual control hit targets, horizontal scrolling, visual highlighting, playback after reordering, and JSON download/import behaviour remain unverified.
