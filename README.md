@@ -36,3 +36,9 @@ This is a procedural prototype, not a full AI animation system. The script parse
 ## License
 
 No license has been selected yet. Do not assume the code or any future assets are open for unrestricted reuse until a license is added.
+
+
+### v0.3 parser and transition update
+- Live parser diagnostics show recognized actions and ignored/negated phrases.
+- Common negation is handled deterministically; standalone left/right, stop/look/pause, and weaponless pull/equip no longer trigger actions.
+- Adjacent-clip blending samples both edges of the transition window. Browser verification remains pending.
