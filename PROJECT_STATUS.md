@@ -26,7 +26,7 @@ The earlier external prototype referred to as **“Mid”** was inspiration/refe
 
 ### Script-to-timeline
 - Deterministic regular-expression/keyword parser.
-- Recognized action types: `idle`, `walk`, `run`, `turnLeft`, `turnRight`, `jump`, `crouch`, `draw`, `attack`, and `wave`.
+- Recognized action types: `idle`, `walk`, `run`, `turnLeft`, `turnRight`, `jump`, `jumpBack`, `crouch`, `draw`, `attack`, and `wave`.
 - Three sample scripts/presets; the default ambush now moves into the dummy's range before attacking.
 - Direction-aware backward jump action (`jumpBack`) parsed from phrases such as “jump back” and “jump backwards”.
 - Timeline segments store action type, label, color, start/end time, duration, start/end position, start/end yaw, and sword state.
@@ -71,7 +71,7 @@ These are source-level observations, not all confirmed runtime failures. Test th
 - “Notice” and “crouch” share one action; “draw” and “attack” use simple sword-state rules.
 
 ### Animation and timeline
-- There is no transition blending between adjacent clips. Each action calculates a fresh pose from a neutral baseline, so changing action types can visibly snap.
+- Adjacent clips now use a 0.20-second boundary blend (shortened automatically for very short clips). Pose calculation is separated from scene application so transition samples do not repeat dummy, sword, or HUD side effects. This is source-implemented but not browser-verified yet.
 - Editing duration changes the time available for the same procedural movement and fixed root displacement; it changes perceived speed, not the distance travelled.
 - Movement distances, turn angles, and jump height are hard-coded. There are no user-editable action parameters.
 - Sword visibility changes discretely during the draw action; there is no detailed draw/sheath animation or collision.
@@ -108,7 +108,7 @@ These are source-level observations, not all confirmed runtime failures. Test th
 6. Test WebM export where supported; confirm recorder stops, downloads, and releases media tracks.
 
 ### P1 — Improve the core animation experience
-1. Implement pose blending between clips (interpolate joint transforms and root transform without recursively evaluating clips or duplicating side effects).
+1. Browser-verify the new pose blending at every action boundary, including short clips, turns, jump transitions, and draw/attack sword state.
 2. Add parser diagnostics that show recognized actions and warn about ignored/ambiguous phrases.
 3. Replace broad keyword matches with a clearer tokenizer/rule table and explicit negation handling.
 4. Add action parameters: distance, speed, turn angle, jump height, and optional target.
@@ -147,3 +147,29 @@ These are source-level observations, not all confirmed runtime failures. Test th
 - Added a distinct backward-jump action and stopped MediaStream tracks after normal recording completion.
 - Static source checks confirmed the new handlers exist, braces are balanced, and the inline script closes.
 - The application has **not** been executed in a browser as part of this update. Therefore rendering, actual file downloads, project round-trip, and mobile behaviour remain unverified.
+
+
+## 8. Changes log — 2026-12-12
+
+### P1: Adjacent-clip pose blending (source change committed)
+
+- Refactored the former `evaluatePoseAtTime()` calculation into `calculatePoseAtTime()`, which returns a pose snapshot and does not write to Three.js objects, the dummy material, the sword visibility, or the HUD.
+- Added a centered 0.20-second blend window around each adjacent clip boundary. The effective window is reduced when either neighboring clip is short (45% of each clip duration maximum).
+- Samples the outgoing clip at its end and incoming clip at its start, then smoothstep-interpolates between those snapshots across the boundary.
+- Blends root X/Z position, root yaw, pelvis height, and every articulated joint rotation (torso, head, shoulders, elbows, hips, knees).
+- The normal within-clip root translation is linear in normalized progress; within-clip root yaw retains smoothstep easing.
+- The final pose is applied once. Sword visibility, dummy hit reaction/emissive state, and HUD labels/readouts are taken from the actual current-time sample and applied once per evaluator call. Transition-only samples have no side effects.
+- No recursive calls to `evaluatePoseAtTime()`; transition sampling calls only the side-effect-free `calculatePoseAtTime()`.
+
+### Not changed
+
+- Parser rules and supported action vocabulary.
+- Timeline construction, clip duration editing, JSON project format, save/load controls.
+- Camera modes, scene construction, character rig, presets, recording workflow, and dependencies.
+- Single-file architecture, Three.js r128, and CDN dependency set.
+
+### Verification status
+
+- Source-level checks passed for the pose snapshot sampler, absence of scene writes in that sampler, absence of recursive evaluator calls, 0.20-second blend window, incoming/outgoing sampling, joint/root interpolation, one-time side-effect application, linear root translation, smoothstep yaw, and balanced braces.
+- **No browser runtime test has been performed.** Visual smoothness, actual playback at boundaries, and interaction with the existing draw/attack/dummy behaviours remain unverified.
+- Next AI should test boundary cases in a browser before claiming this feature works, and inspect the blend behaviour when the timeline has very short clips or multiple adjacent transitions.
