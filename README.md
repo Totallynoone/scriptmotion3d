@@ -9,8 +9,9 @@ Open the repository's `index.html` through a static host. GitHub Pages and Verce
 ## Current features
 
 - Three.js scene with a procedural low-poly knight, sword, target dummy, and atmospheric environment
-- Deterministic text parser for walk, run, left/right turns, jump, crouch/notice, draw, attack/slash, wave, and idle
-- Three built-in scene-script presets
+- Deterministic text parser for walk, run, left/right turns, jump, jump back, crouch/notice, draw, attack/slash, wave, and idle
+- Three built-in scene-script presets (default ambush approaches the target before attacking)
+- Direction-aware backward jump action
 - Ordered action timeline with individual clip blocks and cue-sheet controls
 - Per-clip duration editing (select a clip and use its Edit control)
 - Save and load portable `.json` project files, including the source script and edited clip durations
