@@ -1,75 +1,80 @@
-# Agent Instructions — ScriptMotion 3D
+# AI Agent Instructions — ScriptMotion 3D
 
-These instructions apply to every AI coding agent working in this repository.
+**Read `PROJECT_STATUS.md` before making changes.** It describes the current project state, implemented systems, known limitations, and planned work. Then inspect the actual latest source; documentation is context, not a substitute for reading code.
 
-## Repository contract
+## 1. General Rules
 
-- Repository: `Totallynoone/scriptmotion3d`
-- Primary branch: `main`
-- Current app architecture: a **single-file web app**. The application UI, styles, and JavaScript live in the root `index.html`.
-- Rendering engine: Three.js r128.
-- GLB loading: Three.js GLTFLoader.
-- Natural-language animation compilation: Puter.js AI, loaded from its public CDN.
-- Do not introduce a build system, framework migration, extra runtime dependency, or multi-file refactor unless the user explicitly requests it.
+- **Single-file architecture:** The application lives in the root `index.html`. Do not split it into modules unless explicitly requested.
+- **No new dependencies:** Do not add npm packages or introduce a build system. Use existing CDN dependencies; add another CDN dependency only when the user explicitly approves or the task cannot reasonably be completed otherwise.
+- **Fetch latest source first:** Before every code change, fetch the latest `index.html` from `main`. Never patch from an old chat copy or stale commit.
+- **Inspect before editing:** Trace the relevant functions, state, event listeners, and rendering/playback call sites. Do not assume a feature is missing because a previous summary says so.
+- **Minimal changes:** Fix the requested issue without unrelated refactors, redesigns, or cleanup.
+- **Preserve compatibility:** Keep existing UI IDs, project save/load compatibility, and working features unless the user explicitly asks to change them.
+- **Browser testing:** If you cannot run the app in a real browser/device, label the code and result **unverified** and ask the user to test. Never claim runtime success based only on source inspection or syntax checks.
+- **After editing:** Run a JavaScript syntax check on the inline script, inspect the final diff or re-fetch the file, and verify the requested changes and relevant event wiring.
+- **Commit discipline:** Use the latest fetched file SHA for GitHub updates. Do not commit speculative or unrelated changes.
 
-## Mandatory workflow
+## 2. The GLB Scale Rule
 
-1. Fetch the latest `index.html` from `main` immediately before editing. Never base a patch on an old chat copy or an earlier commit.
-2. Inspect the relevant implementation and its callers/listeners before changing it. Trace state from UI input through the update function to rendering/playback.
-3. Make the smallest change that addresses the reported issue. Avoid unrelated cleanup, redesigns, renaming, formatting churn, or speculative refactors.
-4. Preserve existing features and project compatibility. In particular, do not silently change the saved-project JSON schema or discard older-project loading support.
-5. Run a JavaScript syntax check on the inline application script after edits. This is a static check only.
-6. Review the final diff or re-fetch the committed file and verify the intended code is present, old faulty code is absent, and relevant IDs/listeners remain intact.
-7. Commit to `main` only after those checks. Use the latest fetched file SHA for the GitHub file update.
-8. Report exactly what was changed and what was verified. Never claim browser, device, visual, or runtime testing unless it was actually performed.
+The imported GLB scale control is a **direct raw scalar multiplier**.
 
-## Critical GLB scale contract
-
-The imported model's Scale Multiplier is a **raw scalar multiplier**. It is not a target height and must not depend on a bounding-box height calculation.
-
-Current expected behavior:
 - Slider ID: `glbSizeSlider`
 - Number input ID: `glbSizeInput`
-- Range: `0.001` through `5`
-- Step: `0.001`
-- Default: `1`
-- Scale operation: `loadedGLB.scale.setScalar(Number(sizeSlider.value));`
+- Range: `0.001` to `5.0`, step `0.001`, default `1.0`
+- Current scale operation: `loadedGLB.scale.setScalar(Number(sizeSlider.value));`
+- The multiplier is applied to the `loadedGLB` wrapper group, not the internal `gltf.scene` root. This keeps wrapper scale separate from animation tracks.
 
-Interpretation:
-- `1.0` preserves the imported asset's original scale.
-- `0.5` halves the imported asset's original scale.
-- `0.01` applies one percent of the imported asset's original scale.
-
-Never reintroduce any of the following for scale normalization:
-- `glbOriginalHeight`
-- `glbTargetHeight`
+**Never** reintroduce:
+- `glbOriginalHeight` or `glbTargetHeight`
 - `glbTargetHeight / glbOriginalHeight`
-- A bounding-box-derived scale ratio or a guessed standard human height.
+- Bounding-box-derived scale ratios or guessed standard character heights.
 
-Bounding-box measurements may still be used for positioning/grounding the model (for example, centering or aligning its feet). Keep that positioning logic separate from the scale multiplier. The scale is applied to the imported-model wrapper so animation tracks on the loaded glTF scene do not overwrite the wrapper's scale.
+Bounding-box calculations may be used for model positioning/grounding only. Keep positioning separate from scaling. Different GLB assets may have different authoring units and root-motion behavior; the user controls the raw multiplier manually.
 
-If a future requirement genuinely needs automatic size normalization, stop and ask for explicit approval before changing this contract.
+## 3. The Puter.js AI Rule
 
-## AI compiler safeguards
+- Puter.js is the primary natural-language compiler path and uses `puter.ai.chat()`.
+- Keep the strict output extraction/validation path intact. Validate AI output before replacing the active timeline.
+- Do not remove the fallback regex parser (`buildTimelineFromScript`) if AI compilation fails.
+- Preserve error handling and user feedback for network, session, popup, and malformed-output failures.
+- Do not claim arbitrary natural-language understanding; verify the actual prompt/compiler behavior.
 
-- Keep the Puter.js call and its error handling intact unless the task specifically concerns AI compilation.
-- Validate and normalize model output before allowing it to replace the active timeline.
-- Handle malformed or unexpected AI output without destroying the user's existing timeline.
-- Do not claim the AI understands every possible sentence; describe supported behavior based on implementation and testing.
+## 4. Procedural Bone Override — Planned Work
 
-## Regression precautions
+The planned feature is to use procedural pose data to animate imported GLB skeletons when a matching embedded animation clip is unavailable.
 
-- Keep the app usable on narrow/mobile screens.
-- Preserve existing DOM IDs used by JavaScript event listeners.
+- Inspect the current `calculatePoseAtTime()` implementation and its returned data shape before designing the adapter.
+- Keep `calculatePoseAtTime()` pure: it should calculate and return pose data, not mutate Three.js objects.
+- Apply the returned pose through a separate GLB skeleton/bone adapter.
+- Never assume every imported skeleton uses Mixamo names such as `mixamorigRightArm`. Discover and map bones safely; handle missing bones without crashing.
+- Preserve normal `AnimationMixer` playback when an embedded clip is available.
+- Avoid fighting the mixer by applying procedural overrides without a clearly defined animation blending/ownership strategy.
+- Do not mark this feature complete until it has been tested on multiple representative GLB rigs.
+
+## 5. Animation Mapping — Planned Work
+
+Current automatic matching uses action aliases and exact/partial clip-name matching. A manual mapping UI is planned for generic animation names such as `Take 001`.
+
+- Keep automatic matching as the default.
+- Allow users to map timeline actions to imported clip names.
+- Handle model replacement and missing clip names without stale mappings or runtime errors.
+- Do not assume a clip's purpose from its name alone.
+
+## 6. Regression Precautions
+
+- Keep the UI usable on narrow/mobile screens.
+- Preserve existing DOM IDs and event listeners.
 - Avoid duplicate IDs.
-- Check both slider and number-input synchronization when changing GLB scale controls.
-- Do not alter camera, movement, animation timing, timeline, project persistence, or parser/compiler behavior as collateral changes to an unrelated fix.
-- If a bug report conflicts with the current source, explain the discrepancy and ask for the exact deployed build or reproduction details rather than reverting correct code blindly.
+- When changing scale controls, verify slider/number-input synchronization and direct wrapper scaling.
+- Do not alter camera, movement, timeline, animation timing, project persistence, AI compilation, or fallback parsing as collateral changes.
+- If documentation conflicts with the current source, inspect the source and explain the discrepancy before making a potentially destructive change.
 
-## Verification language
+## 7. Verification and Reporting
 
 Use precise labels:
-- **Static syntax check passed** means the inline JavaScript parses.
-- **Source inspection passed** means the expected code paths and references were checked.
-- **Browser/runtime tested** may be stated only after actually running the app and reproducing the relevant behavior in a browser.
-- A successful GitHub commit does not prove the application works at runtime.
+- **Source inspection passed:** relevant implementation and call sites were reviewed.
+- **Static syntax check passed:** the inline JavaScript parses.
+- **Browser/runtime tested:** only when the app was actually run and the relevant behavior exercised in a browser/device.
+- **Unverified:** code was changed but runtime behavior could not be tested.
+
+A successful GitHub commit is not proof that the app works. Report the exact files changed, commit, checks performed, and remaining tests honestly.
