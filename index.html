@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ScriptMotion 3D — Prototype v0.6.2</title>
+  <title>ScriptMotion 3D — Prototype v0.7</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,6 +12,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://js.puter.com/v2/"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -107,7 +108,7 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.6.2</span>
+          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.7</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -267,6 +268,9 @@
             </svg>
             <span>Generate Scene</span>
           </button>
+          <button id="generateAIBtn" type="button" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-600 hover:from-violet-400 hover:to-fuchsia-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-violet-500/20 transition active:scale-95 disabled:opacity-60 disabled:cursor-wait">
+            <span id="generateAIBtnText">Generate with AI ✨</span>
+          </button>
         </div>
 
         <!-- Parsed Action Cue Sheet -->
@@ -289,7 +293,7 @@
 
   <script>
     /**
-     * ScriptMotion 3D — Prototype v0.6.2
+     * ScriptMotion 3D — Prototype v0.7
      * Self-contained 3D Script-to-Animation Studio using Three.js r128
      */
 
@@ -310,6 +314,7 @@
       turnRight: { label: "Turn Right", duration: 0.9, color: "#c084fc", badge: "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40" },
       jump:      { label: "Jump",       duration: 1.1, color: "#10b981", badge: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" },
       jumpBack:  { label: "Jump Back",   duration: 1.1, color: "#0d9488", badge: "bg-teal-500/20 text-teal-300 border-teal-500/40" },
+      walkBack:  { label: "Walk Back",   duration: 1.8, color: "#14b8a6", badge: "bg-teal-500/20 text-teal-300 border-teal-500/40" },
       crouch:    { label: "Notice/Crouch", duration: 1.2, color: "#f59e0b", badge: "bg-amber-500/20 text-amber-300 border-amber-500/40" },
       draw:      { label: "Draw Sword", duration: 0.9, color: "#fb923c", badge: "bg-orange-500/20 text-orange-300 border-orange-500/40" },
       attack:    { label: "Slash Attack", duration: 1.2, color: "#f43f5e", badge: "bg-rose-500/20 text-rose-300 border-rose-500/40" },
@@ -831,7 +836,12 @@
           if (NEGATION_REGEX.test(prefix)) {
             ignored.push({ phrase: match[0], clause, reason: "negated" });
           } else {
-            const action = rule.action === "jump" && /\b(back|backward|backwards)\b/i.test(clause) ? "jumpBack" : rule.action;
+            const backward = /\b(back|backward|backwards)\b/i.test(clause);
+            const action = rule.action === "jump" && backward
+              ? "jumpBack"
+              : (rule.action === "walk" || rule.action === "run") && backward
+                ? "walkBack"
+                : rule.action;
             recognized.push({
               action,
               phrase: match[0],
@@ -898,7 +908,7 @@
     }
 
     function defaultParamForType(type) {
-      if (type === "walk") return { distance: 1.45 };
+      if (type === "walk" || type === "walkBack") return { distance: 1.45 };
       if (type === "run") return { distance: 2.4 };
       if (type === "jump" || type === "jumpBack") return { distance: 0.85, height: 1.15 };
       if (type === "turnLeft" || type === "turnRight") return { angle: 90 };
@@ -950,9 +960,10 @@
             const travel = Math.min(5, targetDistance);
             endPos = { x: posX + (dx / Math.hypot(dx, dz)) * travel, z: posZ + (dz / Math.hypot(dx, dz)) * travel };
           }
-        } else if (clip.type === "walk" || clip.type === "run") {
+        } else if (clip.type === "walk" || clip.type === "run" || clip.type === "walkBack") {
           const dist = clip.param.distance;
-          endPos = { x: posX + Math.sin(yaw) * dist, z: posZ + Math.cos(yaw) * dist };
+          const direction = clip.type === "walkBack" ? -1 : 1;
+          endPos = { x: posX + Math.sin(yaw) * dist * direction, z: posZ + Math.cos(yaw) * dist * direction };
         } else if (clip.type === "turnLeft") {
           endYaw = yaw + THREE.MathUtils.degToRad(clip.param.angle);
         } else if (clip.type === "turnRight") {
@@ -966,7 +977,7 @@
         }
 
         // Non-targeted forward movement still respects the dummy collision boundary.
-        if ((clip.type === "walk" || clip.type === "run" || clip.type === "jump") && !clip.param.targeted) {
+        if ((clip.type === "walk" || clip.type === "run" || clip.type === "walkBack" || clip.type === "jump") && !clip.param.targeted) {
           const radius = 0.9;
           const moveX = endPos.x - posX;
           const moveZ = endPos.z - posZ;
@@ -1129,12 +1140,12 @@
       let dummyHit = 0;
 
       // Calculate Action-Specific Articulation
-      if (seg.type === "walk") {
+      if (seg.type === "walk" || seg.type === "walkBack") {
         const WALK_CYCLE_SPEED = (Math.PI * 4) / ACTION_META.walk.duration; // Match the original p-based cadence at the 1.8s default.
         const cycle = localTime * WALK_CYCLE_SPEED;
-        const swing = Math.sin(cycle);
+        const swing = Math.sin(cycle) * (seg.type === "walkBack" ? -1 : 1);
         pelvisY = 0.95 + Math.abs(Math.cos(cycle)) * 0.035;
-        torsoPitch = 0.08;
+        torsoPitch = seg.type === "walkBack" ? -0.02 : 0.08;
         torsoYaw = -swing * 0.1;
 
         lHipX = swing * 0.58;
@@ -1782,6 +1793,113 @@
 
     // Event Listeners: Script Presets & Generate
     const scriptInput = document.getElementById("scriptInput");
+
+    const AI_COMPILER_SYSTEM_PROMPT = `You are an animation compiler. Convert the user's script into a JSON array of clips.
+Available actions: idle, walk, walkBack, run, turnLeft, turnRight, jump, jumpBack, crouch, draw, attack, wave.
+Each clip must follow this schema: { "type": "walk", "duration": 1.5, "param": { "distance": 2.0 } }
+- If the user says "walk backwards", "walk backward", "runs back", "run backwards", or similar non-jumping backward movement, use "walkBack". Never use "jumpBack" unless the user explicitly says to jump backward.
+- If the user says "jump backwards", use "jumpBack".
+- "walk slowly" means duration 2.5.
+- "run fast" means duration 1.0.
+- If the user mentions "dummy", use distance 3.0 on the relevant movement clip.
+- Use only the listed action types. Include duration and param on every clip; use an empty param object when an action has no parameters.
+- Return ONLY a valid JSON array. No markdown, no explanations.`;
+
+    function extractAIResponseText(response) {
+      const content = response && response.message
+        ? response.message.content
+        : response && response.content !== undefined
+          ? response.content
+          : response;
+      if (typeof content === "string") return content.trim();
+      if (Array.isArray(content)) {
+        return content.map(part => typeof part === "string" ? part : (part && typeof part.text === "string" ? part.text : "")).join("").trim();
+      }
+      throw new Error("The AI returned an empty or unsupported response.");
+    }
+
+    function validateAIClipArray(responseText) {
+      // The compiler contract is JSON-only; malformed or fenced output falls back safely.
+      const parsed = JSON.parse(responseText);
+      if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 200) {
+        throw new Error("AI output must be a JSON array containing 1–200 clips.");
+      }
+      const validTypes = new Set(Object.keys(ACTION_META));
+      return parsed.map((clip, index) => {
+        if (!clip || typeof clip !== "object" || Array.isArray(clip) || !validTypes.has(clip.type)) {
+          throw new Error("AI returned an invalid action at clip " + (index + 1) + ".");
+        }
+        const duration = Number(clip.duration);
+        if (!Number.isFinite(duration) || duration < 0.2 || duration > 30) {
+          throw new Error("AI returned an invalid duration at clip " + (index + 1) + ".");
+        }
+        const param = normalizeClipParam(clip.type, clip.param);
+        return { type: clip.type, duration, param };
+      });
+    }
+
+    function renderAICompilationDiagnostics(clipCount) {
+      const output = document.getElementById("parserOutput");
+      if (!output) return;
+      output.replaceChildren();
+      const heading = document.createElement("span");
+      heading.className = "text-[10px] uppercase tracking-wider font-semibold text-slate-500 mr-1";
+      heading.textContent = "AI compiler";
+      const note = document.createElement("span");
+      note.className = "inline-flex items-center rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[10px] text-violet-200";
+      note.textContent = "Compiled " + clipCount + " clip" + (clipCount === 1 ? "" : "s") + " with AI";
+      output.append(heading, note);
+    }
+
+    async function generateSceneWithAI() {
+      const button = document.getElementById("generateAIBtn");
+      const buttonText = document.getElementById("generateAIBtnText");
+      if (state.isRecording || button.disabled) return;
+      const script = scriptInput.value.trim();
+      if (!script) {
+        showToast("Enter a scene description first.");
+        return;
+      }
+
+      button.disabled = true;
+      buttonText.textContent = "Thinking... ✨";
+      try {
+        if (!window.puter || !puter.ai || typeof puter.ai.chat !== "function") {
+          throw new Error("Puter.js did not load. Check your internet connection.");
+        }
+
+        const response = await puter.ai.chat([
+          { role: "system", content: AI_COMPILER_SYSTEM_PROMPT },
+          { role: "user", content: script }
+        ], { normalize: true });
+
+        const responseText = extractAIResponseText(response);
+        const clips = validateAIClipArray(responseText);
+
+        state.timeline = clips;
+        state.selectedClipIndex = 0;
+        state.currentTime = 0;
+        state.isPlaying = false;
+        recalculateTimeline();
+        renderTimelineUI();
+        evaluatePoseAtTime(0);
+        renderAICompilationDiagnostics(clips.length);
+        state.isPlaying = true;
+        updatePlayPauseUI();
+        showToast("AI generated " + clips.length + " timeline clips.");
+      } catch (error) {
+        console.warn("AI scene compilation failed; using regex fallback:", error);
+        buildTimelineFromScript(script);
+        state.isPlaying = true;
+        updatePlayPauseUI();
+        showToast("AI unavailable — generated scene with the offline parser.");
+      } finally {
+        button.disabled = false;
+        buttonText.textContent = "Generate with AI ✨";
+      }
+    }
+
+    document.getElementById("generateAIBtn").addEventListener("click", generateSceneWithAI);
     scriptInput.addEventListener("input", () => renderParserDiagnostics(scriptInput.value));
     document.querySelectorAll(".preset-btn").forEach(btn => {
       btn.addEventListener("click", () => {
