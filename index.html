@@ -258,11 +258,20 @@
           <div id="glbSizeControl" class="hidden w-full sm:w-auto min-w-[190px] flex-1 sm:flex-none rounded-lg border border-slate-700/80 bg-slate-950/80 px-3 py-2">
             <div class="flex items-center justify-between gap-3 mb-1">
               <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Model Height</label>
-              <span id="glbSizeValue" class="text-[10px] font-mono text-sky-300">2.00 units</span>
+              <span id="glbSizeValue" class="text-[10px] font-mono text-sky-300">0.40 units</span>
             </div>
             <div class="flex items-center gap-2">
-              <input id="glbSizeSlider" type="range" min="0.25" max="4" step="0.01" value="2" class="w-full min-w-0" disabled />
-              <input id="glbSizeInput" type="number" min="0.25" max="4" step="0.01" value="2" aria-label="Imported model target height in scene units" class="w-20 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-mono text-slate-100" disabled />
+              <button id="glbSizeDown" type="button" class="shrink-0 h-8 w-8 rounded-md border border-slate-700 bg-slate-900 text-slate-200 text-lg leading-none disabled:opacity-40" aria-label="Decrease model height" disabled>−</button>
+              <input id="glbSizeSlider" type="range" min="0" max="1000" step="1" value="473" class="w-full min-w-0" aria-label="Logarithmic model height slider" disabled />
+              <button id="glbSizeUp" type="button" class="shrink-0 h-8 w-8 rounded-md border border-slate-700 bg-slate-900 text-slate-200 text-lg leading-none disabled:opacity-40" aria-label="Increase model height" disabled>+</button>
+              <input id="glbSizeInput" type="number" min="0.05" max="4" step="0.001" value="0.400" aria-label="Imported model target height in scene units" class="w-[5.2rem] shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-mono text-slate-100" disabled />
+            </div>
+            <div class="flex items-center gap-1.5 mt-1">
+              <span class="text-[9px] text-slate-500 mr-1">Quick:</span>
+              <button type="button" data-glb-height="0.25" class="glb-height-preset px-2 py-1 rounded border border-slate-700 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40" disabled>0.25</button>
+              <button type="button" data-glb-height="0.4" class="glb-height-preset px-2 py-1 rounded border border-sky-500/50 text-[10px] text-sky-200 hover:bg-sky-500/10 disabled:opacity-40" disabled>0.40</button>
+              <button type="button" data-glb-height="0.5" class="glb-height-preset px-2 py-1 rounded border border-slate-700 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40" disabled>0.50</button>
+              <button type="button" data-glb-height="1" class="glb-height-preset px-2 py-1 rounded border border-slate-700 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40" disabled>1.00</button>
             </div>
           </div>
           <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
@@ -650,7 +659,9 @@
     let loadedGLBOffset = null; // Stable centering/grounding pivot outside animated root.
     let loadedGLBGroundOffset = 0;
     let glbOriginalHeight = 0;
-    let glbTargetHeight = 2.0;
+    const GLB_MIN_HEIGHT = 0.05;
+    const GLB_MAX_HEIGHT = 4.0;
+    let glbTargetHeight = 0.4;
     let glbMixer = null;
     let glbAnimationClips = [];
     let activeGLBAction = null;
@@ -788,7 +799,7 @@
         loadedGLB.position.set(0, 0, -1.2);
         loadedGLB.add(loadedGLBOffset);
 
-        glbTargetHeight = 2.0;
+        glbTargetHeight = 0.4;
         updateImportedModelScale();
 
         const sizeControl = document.getElementById("glbSizeControl");
@@ -797,8 +808,11 @@
         sizeControl.classList.remove("hidden");
         sizeSlider.disabled = false;
         sizeInput.disabled = false;
-        sizeSlider.value = String(glbTargetHeight);
-        sizeInput.value = String(glbTargetHeight);
+        sizeSlider.value = String(heightToSlider(glbTargetHeight));
+        sizeInput.value = glbTargetHeight.toFixed(3);
+        document.getElementById("glbSizeDown").disabled = false;
+        document.getElementById("glbSizeUp").disabled = false;
+        document.querySelectorAll(".glb-height-preset").forEach(button => button.disabled = false);
 
         loadedGLBModel.traverse(object => {
           if (object.isMesh) {
@@ -1828,26 +1842,47 @@
       event.target.value = "";
     });
 
+    // The slider position is logarithmic: equal thumb movement changes
+    // model height by an equal ratio, giving much finer control near 0.4.
+    function sliderToHeight(position) {
+      const t = Math.max(0, Math.min(1000, Number(position))) / 1000;
+      return GLB_MIN_HEIGHT * Math.pow(GLB_MAX_HEIGHT / GLB_MIN_HEIGHT, t);
+    }
+
+    function heightToSlider(height) {
+      const clamped = Math.max(GLB_MIN_HEIGHT, Math.min(GLB_MAX_HEIGHT, Number(height)));
+      return Math.round(1000 * Math.log(clamped / GLB_MIN_HEIGHT) / Math.log(GLB_MAX_HEIGHT / GLB_MIN_HEIGHT));
+    }
+
     function setImportedModelSize(value) {
       const parsed = Number(value);
-      if (!Number.isFinite(parsed) || parsed < 0.25 || parsed > 4) return;
+      if (!Number.isFinite(parsed) || parsed < GLB_MIN_HEIGHT || parsed > GLB_MAX_HEIGHT) return;
       glbTargetHeight = parsed;
-      document.getElementById("glbSizeSlider").value = String(parsed);
-      document.getElementById("glbSizeInput").value = String(parsed);
+      document.getElementById("glbSizeSlider").value = String(heightToSlider(parsed));
+      document.getElementById("glbSizeInput").value = parsed.toFixed(3);
       updateImportedModelScale();
     }
 
     document.getElementById("glbSizeSlider").addEventListener("input", event => {
-      setImportedModelSize(event.target.value);
+      setImportedModelSize(sliderToHeight(event.target.value));
     });
     document.getElementById("glbSizeInput").addEventListener("change", event => {
       const parsed = Number(event.target.value);
-      if (!Number.isFinite(parsed) || parsed < 0.001 || parsed > 10) {
-        event.target.value = String(glbTargetHeight);
-        showToast("Model height must be between 0.25 and 4 scene units.");
+      if (!Number.isFinite(parsed) || parsed < GLB_MIN_HEIGHT || parsed > GLB_MAX_HEIGHT) {
+        event.target.value = glbTargetHeight.toFixed(3);
+        showToast("Model height must be between 0.05 and 4 scene units.");
         return;
       }
       setImportedModelSize(parsed);
+    });
+    document.getElementById("glbSizeDown").addEventListener("click", () => {
+      setImportedModelSize(Math.max(GLB_MIN_HEIGHT, glbTargetHeight - 0.01));
+    });
+    document.getElementById("glbSizeUp").addEventListener("click", () => {
+      setImportedModelSize(Math.min(GLB_MAX_HEIGHT, glbTargetHeight + 0.01));
+    });
+    document.querySelectorAll(".glb-height-preset").forEach(button => {
+      button.addEventListener("click", () => setImportedModelSize(button.dataset.glbHeight));
     });
 
     // Event Listeners: Script Presets & Generate
