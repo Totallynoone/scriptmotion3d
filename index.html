@@ -787,34 +787,34 @@
     // 6. CONTEXT-AWARE SCRIPT-TO-ACTION PARSER
     // =========================================================================
     const PARSER_RULES = [
-      { action: "run", regex: /\\b(run|runs|running|sprint|sprints|charge|charges|dash)\\b/i },
-      { action: "walk", regex: /\\b(walk|walks|walking|crawl|crawls|crawling|step|steps|march|marches|approach|approaches|move|moves|advance)\\b/i },
-      { action: "turnLeft", regex: /\\bturn(s|ed|ing)?\\s+left\\b/i },
-      { action: "turnRight", regex: /\\bturn(s|ed|ing)?\\s+right\\b/i },
-      { action: "jump", regex: /\\b(jump|jumps|jumping|leap|leaps|hop|hops)\\b/i },
-      { action: "crouch", regex: /\\b(notice|notices|spot|spots|crouch|crouches|crouching|duck|sneak|sneaks|alert)\\b/i },
-      { action: "draw", regex: /\\b(draw|draws|drawing|unsheathe|unsheathes)\\b/i },
-      { action: "draw", regex: /\\b(equip|equips|equipping|pull|pulls|pulling)\\b/i, requiresWeapon: true },
-      { action: "attack", regex: /\\b(attack|attacks|attacking|slash|slashes|slashing|strike|strikes|swing|swings|hit|hits|fight)\\b/i },
-      { action: "wave", regex: /\\b(wave|waves|waving|greet|greets|salute|salutes|hello|hi)\\b/i },
-      { action: "idle", regex: /\\b(idle|wait|waits|stand|stands)\\b/i }
+      { action: "run", regex: /\b(run|runs|running|sprint|sprints|charge|charges|dash)\b/i },
+      { action: "walk", regex: /\b(walk|walks|walking|crawl|crawls|crawling|step|steps|march|marches|approach|approaches|move|moves|advance)\b/i },
+      { action: "turnLeft", regex: /\bturn(s|ed|ing)?\s+left\b/i },
+      { action: "turnRight", regex: /\bturn(s|ed|ing)?\s+right\b/i },
+      { action: "jump", regex: /\b(jump|jumps|jumping|leap|leaps|hop|hops)\b/i },
+      { action: "crouch", regex: /\b(notice|notices|spot|spots|crouch|crouches|crouching|duck|sneak|sneaks|alert)\b/i },
+      { action: "draw", regex: /\b(draw|draws|drawing|unsheathe|unsheathes)\b/i },
+      { action: "draw", regex: /\b(equip|equips|equipping|pull|pulls|pulling)\b/i, requiresWeapon: true },
+      { action: "attack", regex: /\b(attack|attacks|attacking|slash|slashes|slashing|strike|strikes|swing|swings|hit|hits|fight)\b/i },
+      { action: "wave", regex: /\b(wave|waves|waving|greet|greets|salute|salutes|hello|hi)\b/i },
+      { action: "idle", regex: /\b(idle|wait|waits|stand|stands)\b/i }
     ];
-    const NEGATION_REGEX = /\\b(not|no|never|don\\x27t|doesn\\x27t|didn\\x27t|won\\x27t|without|avoid|skip)\\b(?:\\W+\\w+){0,3}\\W*$/i;
-    const WEAPON_NOUN_REGEX = /\\b(sword|blade|weapon|dagger|axe|spear|staff|shield)\\b/i;
-    const IGNORED_ONLY_REGEX = /\\b(stop|stops|stopping|look|looks|looking|pause|pauses|pull|pulls|pulling|equip|equips|equipping|left|right)\\b/i;
-    const SPATIAL_TARGET_REGEX = /\\b(dummy|target\\s+dummy)\\b/i;
+    const NEGATION_REGEX = /\b(not|no|never|don\x27t|doesn\x27t|didn\x27t|won\x27t|without|avoid|skip)\b(?:\W+\w+){0,3}\W*$/i;
+    const WEAPON_NOUN_REGEX = /\b(sword|blade|weapon|dagger|axe|spear|staff|shield)\b/i;
+    const IGNORED_ONLY_REGEX = /\b(stop|stops|stopping|look|looks|looking|pause|pauses|pull|pulls|pulling|equip|equips|equipping|left|right)\b/i;
+    const SPATIAL_TARGET_REGEX = /\b(dummy|target\s+dummy)\b/i;
 
     function splitScriptClauses(rawText) {
       return (rawText || "").toLowerCase().trim()
-        .split(/[,.;!?]+|\\bthen\\b|\\band\\b|\\bafter that\\b|\\bnext\\b/g)
+        .split(/[,.;!?]+|\bthen\b|\band\b|\bafter that\b|\bnext\b/g)
         .map(text => text.trim()).filter(Boolean);
     }
 
     function modifierForAction(action, clause, phrase) {
-      if (action === "walk" && /\\b(slow|slowly|crawl|crawling)\\b/i.test(clause)) return "slow";
-      if (action === "run" && /\\b(fast|sprint|charge)\\b/i.test(clause)) return "fast";
-      if (action === "jump" && /\\b(high)\\b/i.test(clause)) return "high";
-      if (action === "jump" && /\\b(low)\\b/i.test(clause)) return "low";
+      if (action === "walk" && /\b(slow|slowly|crawl|crawling)\b/i.test(clause)) return "slow";
+      if (action === "run" && /\b(fast|sprint|charge)\b/i.test(clause)) return "fast";
+      if (action === "jump" && /\b(high)\b/i.test(clause)) return "high";
+      if (action === "jump" && /\b(low)\b/i.test(clause)) return "low";
       return null;
     }
 
@@ -831,7 +831,7 @@
           if (NEGATION_REGEX.test(prefix)) {
             ignored.push({ phrase: match[0], clause, reason: "negated" });
           } else {
-            const action = rule.action === "jump" && /\\b(back|backward|backwards)\\b/i.test(clause) ? "jumpBack" : rule.action;
+            const action = rule.action === "jump" && /\b(back|backward|backwards)\b/i.test(clause) ? "jumpBack" : rule.action;
             recognized.push({
               action,
               phrase: match[0],
