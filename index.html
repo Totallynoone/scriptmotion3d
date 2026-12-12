@@ -258,7 +258,7 @@
               <input id="glbSizeInput" type="number" min="0.25" max="5" step="0.0001" value="2.2000" class="w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs font-mono text-slate-100" />
               <span class="text-[9px] text-slate-500">world units</span>
             </div>
-            <div class="mt-1 text-[9px] text-slate-500">Changes the imported character and shared scene scale live.</div>
+            <div class="mt-1 text-[9px] text-slate-500">Changes the imported character size live; the scene stays fixed.</div>
           </div>
         </div>
 
@@ -751,18 +751,18 @@
       activeGLBSegment = segment;
     }
 
-    // Normalize the entire world around the imported character's measured height.
-    // The GLB keeps its native geometry; environment and movement share its scale.
+    // Scale ONLY the imported character. Scaling the entire world and camera
+    // together cancels out visually, making the slider appear to do nothing.
+    // The wrapper sits outside the animated glTF root, so animation tracks
+    // cannot overwrite this scale.
     function updateImportedModelScale() {
-      if (!loadedGLB || !glbOriginalHeight || glbOriginalHeight <= 0) return false;
+      if (!loadedGLB || !Number.isFinite(glbOriginalHeight) || glbOriginalHeight <= 0) return false;
 
-      // The target is the imported model's measured height in scene units.
-      // Apply it to the shared world root so the character, floor, props and
-      // motion distances stay in the same coordinate system.
-      worldUnitScale = glbTargetHeight / glbOriginalHeight;
-      worldRoot.scale.set(worldUnitScale, worldUnitScale, worldUnitScale);
+      worldUnitScale = 1;
+      worldRoot.scale.set(1, 1, 1);
+      loadedGLB.scale.setScalar(glbTargetHeight / glbOriginalHeight);
       worldRoot.updateMatrixWorld(true);
-      loadedGLBGroundOffset = 0;
+      loadedGLB.updateMatrixWorld(true);
 
       const sizeLabel = document.getElementById("glbSizeValue");
       if (sizeLabel) sizeLabel.textContent = glbTargetHeight.toFixed(4) + " units";
@@ -771,17 +771,6 @@
       if (sizeSlider && Number(sizeSlider.value) !== glbTargetHeight) sizeSlider.value = String(glbTargetHeight);
       if (sizeInput && Number(sizeInput.value) !== glbTargetHeight) sizeInput.value = glbTargetHeight.toFixed(4);
 
-      camera.position.set(4.5 * worldUnitScale, 3.2 * worldUnitScale, 5.8 * worldUnitScale);
-      controls.target.set(0, 1.1 * worldUnitScale, 0);
-      controls.minDistance = 1.8 * worldUnitScale;
-      controls.maxDistance = 22 * worldUnitScale;
-      camera.near = Math.max(0.00001, 0.1 * worldUnitScale);
-      camera.far = Math.max(100 * worldUnitScale, 10);
-      camera.updateProjectionMatrix();
-      controls.update();
-      keyLight.position.set(6 * worldUnitScale, 10 * worldUnitScale, 6 * worldUnitScale);
-      rimLight.position.set(-6 * worldUnitScale, 5 * worldUnitScale, -6 * worldUnitScale);
-      scene.fog.density = 0.032 / worldUnitScale;
       return true;
     }
 
