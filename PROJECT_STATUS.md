@@ -27,7 +27,8 @@ The earlier external prototype referred to as **“Mid”** was inspiration/refe
 ### Script-to-timeline
 - Deterministic regular-expression/keyword parser.
 - Recognized action types: `idle`, `walk`, `run`, `turnLeft`, `turnRight`, `jump`, `crouch`, `draw`, `attack`, and `wave`.
-- Three sample scripts/presets.
+- Three sample scripts/presets; the default ambush now moves into the dummy's range before attacking.
+- Direction-aware backward jump action (`jumpBack`) parsed from phrases such as “jump back” and “jump backwards”.
 - Timeline segments store action type, label, color, start/end time, duration, start/end position, start/end yaw, and sword state.
 - Character root movement and joint rotations are evaluated procedurally from the current timeline time.
 - Each clip has an editable duration (0.2–30 seconds); changing it recalculates following clip timestamps.
@@ -86,7 +87,7 @@ These are source-level observations, not all confirmed runtime failures. Test th
 ### Recording and browser support
 - WebM depends on browser support for canvas capture and MediaRecorder/MIME types. Support and download behaviour vary, especially on mobile browsers.
 - The current recorder is real-time and can be affected by background-tab throttling or device performance.
-- Stream-track cleanup and recorder error handling deserve review.
+- Stream tracks are now stopped after a normal recording completes; recorder error handling and cleanup on exceptional exits still deserve review.
 - Export currently records the viewport canvas, not a full editor UI capture.
 - CDN failures or offline use will prevent startup; there is no bundled/offline build.
 - Mobile layout, touch orbit controls, file picker, JSON download, and WebM download need testing on actual Android Chrome/Samsung Internet.
@@ -101,7 +102,7 @@ These are source-level observations, not all confirmed runtime failures. Test th
 ### P0 — Verify and stabilize
 1. Run the app in desktop Chromium and Android Chrome/Samsung Internet.
 2. Check console errors, WebGL initialization, resize/orientation changes, all camera modes, and playback controls.
-3. Test every preset and each supported action individually.
+3. Test every preset and each supported action individually, including forward and backward jumps and the default ambush dummy reaction.
 4. Test JSON round-trip: save → reload page → load → compare script, clip order, durations, and playback.
 5. Test malformed JSON, wrong version, invalid action, out-of-range duration, and mismatched script/clip sequence.
 6. Test WebM export where supported; confirm recorder stops, downloads, and releases media tracks.
@@ -143,5 +144,6 @@ These are source-level observations, not all confirmed runtime failures. Test th
 
 - GitHub source was fetched before modification.
 - v0.2 project save/load controls and JSON handling were added to `index.html`.
+- Added a distinct backward-jump action and stopped MediaStream tracks after normal recording completion.
 - Static source checks confirmed the new handlers exist, braces are balanced, and the inline script closes.
 - The application has **not** been executed in a browser as part of this update. Therefore rendering, actual file downloads, project round-trip, and mobile behaviour remain unverified.
