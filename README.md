@@ -1,26 +1,35 @@
-# ScriptMotion 3D — Prototype 0.1
+# ScriptMotion 3D
 
-A phone-friendly browser prototype for turning short action descriptions into editable 3D character motion.
+A mobile-friendly, browser-based procedural 3D animation studio. Write a short scene description, generate an ordered action sequence, preview it on a rigged low-poly knight, adjust clip timing, and record the viewport.
 
 ## Run it
-This is a static web app. The simplest way to preview it is to deploy the folder to a static host (for example GitHub Pages or Vercel), then open the deployed URL on your phone. Three.js is loaded from jsDelivr, so an internet connection is required.
+
+Open the repository's `index.html` through a static host. GitHub Pages and Vercel are suitable deployment targets. The app loads Three.js, OrbitControls, Tailwind CSS, and fonts from public CDNs, so an internet connection is required.
 
 ## Current features
-- Interactive Three.js 3D viewport with orbit/zoom controls
-- Procedural placeholder character
-- Rule-based script parsing for walk, run, turn, jump, attack, wave and idle
-- Keyframed action sequence with a scrubber and play/pause
-- WebM video export where supported by the browser
 
-## Honest limitations
-- Script interpretation is rule-based, not an AI model yet.
-- The character is procedural placeholder geometry, not a production rig.
-- Actions are basic procedural motions, not motion-captured animation.
-- Video export depends on browser MediaRecorder support.
-- No user accounts, cloud storage, or server-side rendering.
+- Three.js scene with a procedural low-poly knight, sword, target dummy, and atmospheric environment
+- Deterministic text parser for walk, run, left/right turns, jump, crouch/notice, draw, attack/slash, wave, and idle
+- Three built-in scene-script presets
+- Ordered action timeline with individual clip blocks and cue-sheet controls
+- Per-clip duration editing (select a clip and use its Edit control)
+- Scrubbing, play/pause, restart, and loop playback
+- Orbit, follow, cinematic side, and close-up camera modes
+- Toggleable scene props
+- WebM recording through `canvas.captureStream()` and `MediaRecorder` when supported by the browser
+
+## Important limitations
+
+This is a procedural prototype, not a full AI animation system. The script parser uses deterministic keyword rules; it does not understand arbitrary natural language. Character geometry and movement are procedural rather than imported production-grade motion-capture assets. The editor does not yet support arbitrary keyframe manipulation, saving/loading project files, GLB export, or robust cross-browser video export. CDN dependencies mean the app is not fully offline.
 
 ## Next milestones
-1. Add imported GLB characters and reusable animation clips.
-2. Replace the basic parser with structured AI scene planning.
-3. Add editable action durations, camera tracks, props and scene saving.
-4. Add better motion blending and export formats.
+
+1. Add transition blending between adjacent action clips.
+2. Add a proper editable project format with save/load.
+3. Improve natural-language parsing and action parameter controls.
+4. Add licensed rigged characters and reusable animation assets.
+5. Add GLB export and more reliable video export.
+
+## License
+
+No license has been selected yet. Do not assume the code or any future assets are open for unrestricted reuse until a license is added.
