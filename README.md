@@ -13,6 +13,7 @@ Open the repository's `index.html` through a static host. GitHub Pages and Verce
 - Three built-in scene-script presets (default ambush approaches the target before attacking)
 - Direction-aware backward jump action
 - Ordered action timeline with individual clip blocks and cue-sheet controls
+- 0.20-second pose blending across adjacent clip boundaries (source-implemented; browser verification pending)
 - Per-clip duration editing (select a clip and use its Edit control)
 - Save and load portable `.json` project files, including the source script and edited clip durations
 - Scrubbing, play/pause, restart, and loop playback
