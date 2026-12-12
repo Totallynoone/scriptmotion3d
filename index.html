@@ -255,10 +255,18 @@
           </div>
           <button id="loadGLBBtn" type="button" class="shrink-0 min-h-9 px-3 rounded-xl bg-violet-500/15 border border-violet-400/40 text-violet-200 hover:bg-violet-500/25 text-xs font-semibold transition">Load GLB</button>
           <input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" />
-          <div id="glbSizeControl" class="hidden w-full sm:w-auto min-w-[190px] rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
-            <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Automatic world units</div>
-            <div id="glbSizeValue" class="mt-1 text-xs font-mono text-slate-200">Waiting for model…</div>
-            <div class="mt-1 text-[9px] text-slate-500">Floor, props, dummy, movement and camera scale together.</div>
+          <div id="glbSizeControl" class="hidden w-full sm:w-auto min-w-[230px] rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Character / World Scale</label>
+              <span id="glbSizeValue" class="text-[10px] font-mono text-slate-300">2.2000</span>
+            </div>
+            <input id="glbSizeSlider" type="range" min="0.25" max="5" step="0.0001" value="2.2" class="mt-2 w-full" />
+            <div class="mt-1 flex items-center gap-2">
+              <span class="text-[9px] text-slate-500">Target height</span>
+              <input id="glbSizeInput" type="number" min="0.25" max="5" step="0.0001" value="2.2000" class="w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs font-mono text-slate-100" />
+              <span class="text-[9px] text-slate-500">units</span>
+            </div>
+            <div class="mt-1 text-[9px] text-slate-500">Scales character, floor, props, dummy, movement and camera together.</div>
           </div>
           <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -649,7 +657,10 @@
     let loadedGLBOffset = null; // Stable centering/grounding pivot outside animated root.
     let loadedGLBGroundOffset = 0;
     let glbOriginalHeight = 0;
-    const GLB_STANDARD_HEIGHT = 1.8;
+    const GLB_MIN_HEIGHT = 0.25;
+    const GLB_MAX_HEIGHT = 5.0;
+    const GLB_STANDARD_HEIGHT = 2.2;
+    let glbTargetHeight = GLB_STANDARD_HEIGHT;
     let glbMixer = null;
     let glbAnimationClips = [];
     let activeGLBAction = null;
@@ -692,7 +703,22 @@
     function playAnimation(actionName) {
       if (!glbMixer || !glbAnimationClips.length) return;
 
-      const matchedClip = findGLBClip(actionName);
+      let matchedClip = findGLBClip(actionName);
+
+      // Jumping is also driven by the timeline root transform. If this rig has
+      // no jump animation, prefer its idle clip; otherwise return to bind pose
+      // rather than accidentally playing its first (often Walk) animation.
+      const isJumpAction = actionName === "jump" || actionName === "jumpBack";
+      if (!matchedClip && isJumpAction) {
+        matchedClip = findGLBClip("idle");
+        if (!matchedClip) {
+          glbMixer.stopAllAction();
+          activeGLBAction = null;
+          showToast("No Jump clip in this GLB. Using procedural root jump.");
+          return;
+        }
+      }
+
       const clip = matchedClip || glbAnimationClips[0];
       if (!clip) return;
 
@@ -722,12 +748,16 @@
     // The GLB keeps its native geometry; environment and movement share its scale.
     function updateImportedModelScale() {
       if (!loadedGLB || !glbOriginalHeight || glbOriginalHeight <= 0) return;
-      worldUnitScale = GLB_STANDARD_HEIGHT / glbOriginalHeight;
+      worldUnitScale = glbTargetHeight / glbOriginalHeight;
       worldRoot.scale.setScalar(worldUnitScale);
       worldRoot.updateMatrixWorld(true);
       loadedGLBGroundOffset = 0;
       const sizeLabel = document.getElementById("glbSizeValue");
-      if (sizeLabel) sizeLabel.textContent = "Auto scale " + worldUnitScale.toPrecision(5) + "× | measured height " + glbOriginalHeight.toPrecision(5);
+      if (sizeLabel) sizeLabel.textContent = "World scale " + worldUnitScale.toPrecision(5) + "× | model height " + glbTargetHeight.toFixed(4);
+      const sizeSlider = document.getElementById("glbSizeSlider");
+      const sizeInput = document.getElementById("glbSizeInput");
+      if (sizeSlider && Number(sizeSlider.value) !== glbTargetHeight) sizeSlider.value = String(glbTargetHeight);
+      if (sizeInput && Number(sizeInput.value) !== glbTargetHeight) sizeInput.value = glbTargetHeight.toFixed(4);
       camera.position.set(4.5 * worldUnitScale, 3.2 * worldUnitScale, 5.8 * worldUnitScale);
       controls.target.set(0, 1.1 * worldUnitScale, 0);
       controls.minDistance = 1.8 * worldUnitScale;
@@ -1393,7 +1423,7 @@
       knight.root.rotation.y = currentPose.root.yaw;
       if (loadedGLB) {
         knight.sword.visible = false;
-        loadedGLB.position.set(currentPose.root.x, loadedGLBGroundOffset, currentPose.root.z);
+        loadedGLB.position.set(currentPose.root.x, loadedGLBGroundOffset + (currentPose.pelvisY - 0.95), currentPose.root.z);
         loadedGLB.rotation.y = currentPose.root.yaw;
         syncGLBAnimation(currentPose.segment);
       }
@@ -1821,7 +1851,25 @@
       event.target.value = "";
     });
 
-    // GLB sizing is automatic: the imported model establishes the world scale.
+    // Four-decimal target-height control. It changes the shared world scale,
+    // never the GLB in isolation, so proportions and movement remain consistent.
+    function setWorldCharacterHeight(value) {
+      const height = Number(value);
+      if (!Number.isFinite(height) || height < GLB_MIN_HEIGHT || height > GLB_MAX_HEIGHT) return false;
+      glbTargetHeight = height;
+      updateImportedModelScale();
+      return true;
+    }
+
+    document.getElementById("glbSizeSlider").addEventListener("input", event => {
+      setWorldCharacterHeight(event.target.value);
+    });
+    document.getElementById("glbSizeInput").addEventListener("change", event => {
+      if (!setWorldCharacterHeight(event.target.value)) {
+        event.target.value = glbTargetHeight.toFixed(4);
+        showToast("Height must be between 0.25 and 5.0000 units.");
+      }
+    });
 
     // Event Listeners: Script Presets & Generate
     const scriptInput = document.getElementById("scriptInput");
