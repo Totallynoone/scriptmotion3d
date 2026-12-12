@@ -1119,9 +1119,13 @@
         break;
       }
 
-      // Apply final blended transforms and joints once.
-      knight.root.position.set(displayPose.root.x, 0, displayPose.root.z);
-      knight.root.rotation.y = displayPose.root.yaw;
+      // Root locomotion must follow the actual timeline sample directly.
+      // Pose blending is for articulated joints only; blending root snapshots can
+      // visually cancel or hold translation around clip handoffs.
+      knight.root.position.set(currentPose.root.x, 0, currentPose.root.z);
+      knight.root.rotation.y = currentPose.root.yaw;
+
+      // Apply blended articulation once.
       knight.pelvis.position.y = displayPose.pelvisY;
       knight.torso.rotation.set(displayPose.torso.x, displayPose.torso.y, displayPose.torso.z);
       knight.head.rotation.set(displayPose.head.x, displayPose.head.y, displayPose.head.z);
@@ -1142,7 +1146,7 @@
       document.getElementById("activeActionBadge").textContent = currentPose.segment.label;
       document.getElementById("activeActionDot").style.backgroundColor = currentPose.segment.color;
       document.getElementById("posReadout").textContent =
-        `X: ${displayPose.root.x.toFixed(2)}  Z: ${displayPose.root.z.toFixed(2)}`;
+        `X: ${currentPose.root.x.toFixed(2)}  Z: ${currentPose.root.z.toFixed(2)}`;
     }
 
     // =========================================================================
