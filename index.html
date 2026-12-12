@@ -260,7 +260,10 @@
               <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Imported Model Size</label>
               <span id="glbSizeValue" class="text-[10px] font-mono text-sky-300">1.00×</span>
             </div>
-            <input id="glbSizeSlider" type="range" min="0.10" max="3.00" step="0.05" value="1" class="w-full" disabled />
+            <div class="flex items-center gap-2">
+              <input id="glbSizeSlider" type="range" min="0.001" max="10" step="0.001" value="1" class="w-full min-w-0" disabled />
+              <input id="glbSizeInput" type="number" min="0.001" max="10" step="any" value="1" aria-label="Exact imported model scale" class="w-20 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-mono text-slate-100" disabled />
+            </div>
           </div>
           <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -682,14 +685,20 @@
         const clipName = String(clip.name || "").toLowerCase();
         return normalizedNames.some(name => clipName.includes(name));
       });
-      return partial || glbAnimationClips[0];
+      return partial || null;
     }
 
     function playAnimation(actionName) {
       if (!glbMixer || !glbAnimationClips.length) return;
 
-      const clip = findGLBClip(actionName);
+      const matchedClip = findGLBClip(actionName);
+      const clip = matchedClip || glbAnimationClips[0];
       if (!clip) return;
+
+      if (!matchedClip) {
+        const actionLabel = String(actionName || "requested").replace(/([A-Z])/g, " $1").toLowerCase();
+        showToast("No " + actionLabel + " animation found in GLB. Using fallback.");
+      }
 
       const nextAction = glbMixer.clipAction(clip);
       if (activeGLBAction === nextAction && nextAction.isRunning()) return;
@@ -720,7 +729,9 @@
       loadedGLB.position.y = loadedGLBGroundOffset;
 
       const sizeLabel = document.getElementById("glbSizeValue");
-      if (sizeLabel) sizeLabel.textContent = glbSizeMultiplier.toFixed(2) + "×";
+      if (sizeLabel) sizeLabel.textContent = (glbSizeMultiplier < 0.1 ? glbSizeMultiplier.toFixed(3) : glbSizeMultiplier.toFixed(2)) + "×";
+      const sizeInput = document.getElementById("glbSizeInput");
+      if (sizeInput && Number(sizeInput.value) !== glbSizeMultiplier) sizeInput.value = String(glbSizeMultiplier);
     }
 
     function loadGLBFile(file) {
@@ -743,6 +754,7 @@
         loadedGLB.updateMatrixWorld(true);
         const originalBox = new THREE.Box3().setFromObject(loadedGLB);
         const originalHeight = originalBox.max.y - originalBox.min.y;
+        console.log("[ScriptMotion3D] Original GLB bounding box height:", originalHeight);
         if (Number.isFinite(originalHeight) && originalHeight > 0.0001) {
           const scaleFactor = 1.0 / originalHeight;
           loadedGLB.scale.multiplyScalar(scaleFactor);
@@ -758,8 +770,11 @@
         const sizeControl = document.getElementById("glbSizeControl");
         const sizeSlider = document.getElementById("glbSizeSlider");
         sizeControl.classList.remove("hidden");
+        const sizeInput = document.getElementById("glbSizeInput");
         sizeSlider.disabled = false;
+        sizeInput.disabled = false;
         sizeSlider.value = "1";
+        sizeInput.value = "1";
         document.getElementById("glbSizeValue").textContent = "1.00×";
 
         loadedGLB.traverse(object => {
@@ -1355,9 +1370,11 @@
 
       // Keep timeline transforms for both character paths. GLB skeletal clips animate
       // their own bones; the timeline continues to drive whole-character locomotion.
+      knight.root.visible = !loadedGLB;
       knight.root.position.set(currentPose.root.x, 0, currentPose.root.z);
       knight.root.rotation.y = currentPose.root.yaw;
       if (loadedGLB) {
+        knight.sword.visible = false;
         loadedGLB.position.set(currentPose.root.x, loadedGLBGroundOffset, currentPose.root.z);
         loadedGLB.rotation.y = currentPose.root.yaw;
         syncGLBAnimation(currentPose.segment);
@@ -1377,7 +1394,7 @@
       knight.rightLeg.knee.rotation.set(displayPose.rightKnee.x, displayPose.rightKnee.y, displayPose.rightKnee.z);
 
       // Discrete state, dummy reaction and HUD use only the real current-time sample.
-      knight.sword.visible = currentPose.swordDrawn;
+      knight.sword.visible = loadedGLB ? false : currentPose.swordDrawn;
       dummyGroup.rotation.x = currentPose.dummyHit * 0.32;
       dummyGroup.rotation.z = 0;
       dummyBodyMat.emissive.setHex(currentPose.dummyHit > 0 ? 0x991b1b : 0x000000);
@@ -1786,9 +1803,26 @@
       event.target.value = "";
     });
 
-    document.getElementById("glbSizeSlider").addEventListener("input", event => {
-      glbSizeMultiplier = Number(event.target.value) || 1;
+    function setImportedModelSize(value) {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed) || parsed < 0.001 || parsed > 10) return;
+      glbSizeMultiplier = parsed;
+      document.getElementById("glbSizeSlider").value = String(parsed);
+      document.getElementById("glbSizeInput").value = String(parsed);
       updateImportedModelScale();
+    }
+
+    document.getElementById("glbSizeSlider").addEventListener("input", event => {
+      setImportedModelSize(event.target.value);
+    });
+    document.getElementById("glbSizeInput").addEventListener("change", event => {
+      const parsed = Number(event.target.value);
+      if (!Number.isFinite(parsed) || parsed < 0.001 || parsed > 10) {
+        event.target.value = String(glbSizeMultiplier);
+        showToast("Scale must be between 0.001 and 10.");
+        return;
+      }
+      setImportedModelSize(parsed);
     });
 
     // Event Listeners: Script Presets & Generate
