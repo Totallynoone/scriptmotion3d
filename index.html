@@ -346,7 +346,11 @@
       loop: true,
       cameraMode: "orbit", // 'orbit' | 'follow' | 'side' | 'closeup'
       showProps: true,
-      isRecording: false
+      isRecording: false,
+      // GLB procedural bone override (see "Procedural bone override" in section 5)
+      glbBones: {},              // { torso, head, leftArm, leftForeArm, leftUpLeg, leftLeg, rightArm, ... }
+      glbBoneRest: new Map(),    // bone -> rest-pose quaternion captured at import time
+      glbOverride: false         // true while the current action has no matching GLB clip
     };
 
     // =========================================================================
@@ -740,9 +744,165 @@
       activeGLBAction.reset().fadeIn(0.2).play();
     }
 
+    // -------------------------------------------------------------------------
+    // Procedural bone override
+    // When the imported GLB has no clip for the requested action, the mixer is
+    // stopped and the same procedural joint math that drives the knight is
+    // applied to the GLB's own bones instead.
+    // -------------------------------------------------------------------------
+
+    // true  = bone pose is (rest pose * procedural rotation). Safe for T-pose rigs.
+    // false = bone.rotation is set directly to the procedural X/Y/Z values.
+    const GLB_BONE_REST_RELATIVE = true;
+
+    // Per-bone [x, y, z] multipliers for rigs whose bone axes differ from the knight's.
+    // Example: { leftArm: [1, 1, -1], rightUpLeg: [-1, 1, 1] }. Missing entries = [1, 1, 1].
+    const GLB_BONE_AXIS = {};
+
+    // GLB bone key -> key in the pose snapshot returned by calculatePoseAtTime().
+    const GLB_BONE_POSE_KEY = {
+      torso: "torso",
+      head: "head",
+      leftArm: "leftShoulder",
+      leftForeArm: "leftElbow",
+      rightArm: "rightShoulder",
+      rightForeArm: "rightElbow",
+      leftUpLeg: "leftHip",
+      leftLeg: "leftKnee",
+      rightUpLeg: "rightHip",
+      rightLeg: "rightKnee"
+    };
+
+    // Accepted bone names after normalisation (lowercase, side/prefix/separators removed).
+    // Earlier entries win when several bones match the same slot (e.g. Spine before Spine2).
+    const GLB_BONE_PARTS = [
+      { part: "torso",   sided: false, names: ["spine", "spine0", "chest", "torso", "spine1", "spine2", "upperchest"] },
+      { part: "head",    sided: false, names: ["head"] },
+      { part: "Arm",     sided: true,  names: ["arm", "upperarm", "uparm", "armupper"] },
+      { part: "ForeArm", sided: true,  names: ["forearm", "lowerarm", "lowarm", "armlower", "elbow"] },
+      { part: "UpLeg",   sided: true,  names: ["upleg", "upperleg", "thigh", "legupper"] },
+      { part: "Leg",     sided: true,  names: ["leg", "lowerleg", "lowleg", "calf", "shin", "leglower"] }
+    ];
+
+    const _glbPoseEuler = new THREE.Euler();
+    const _glbPoseDelta = new THREE.Quaternion();
+
+    // "mixamorigRightForeArm", "upper_armL", "forearm.L", "LeftUpLeg" -> { side, base }
+    function classifyGLBBoneName(rawName) {
+      let name = String(rawName || "");
+      name = name.slice(Math.max(name.lastIndexOf("|"), name.lastIndexOf(":")) + 1);
+      name = name.replace(/^mixamorig\d*[:_]?/i, "");
+      let side = null;
+      // camelCase / sanitised suffix such as "UpperArmL" or "forearmR"
+      const suffix = /[a-z0-9]([LR])$/.exec(name);
+      if (suffix) {
+        side = suffix[1] === "L" ? "left" : "right";
+        name = name.slice(0, -1);
+      }
+      const lower = name.toLowerCase();
+      if (lower.indexOf("left") !== -1) side = "left";
+      else if (lower.indexOf("right") !== -1) side = "right";
+      const tokens = lower.replace(/left|right/g, " ").split(/[^a-z0-9]+/).filter(Boolean);
+      const kept = [];
+      for (const token of tokens) {
+        if (token === "l" || token === "r") {
+          if (!side) side = token === "l" ? "left" : "right";
+          continue;
+        }
+        if (/^\d+$/.test(token)) continue;
+        kept.push(token);
+      }
+      return { side, base: kept.join("") };
+    }
+
+    // Traverse the imported glTF scene, store the common humanoid bones in
+    // state.glbBones and remember each bone's rest rotation.
+    function mapGLBBones(modelRoot) {
+      let bones = {};
+      let ranks = {};
+
+      function scan(accept) {
+        bones = {};
+        ranks = {};
+        modelRoot.traverse(object => {
+          if (!accept(object)) return;
+          const info = classifyGLBBoneName(object.name);
+          if (!info.base) return;
+          for (const part of GLB_BONE_PARTS) {
+            const rank = part.names.indexOf(info.base);
+            if (rank === -1) continue;
+            if (part.sided && !info.side) break;
+            const key = part.sided ? info.side + part.part : part.part;
+            if (!(key in ranks) || rank < ranks[key]) {
+              bones[key] = object;
+              ranks[key] = rank;
+            }
+            break;
+          }
+        });
+      }
+
+      // Real skeleton joints first; if the file has none, fall back to plain named nodes.
+      scan(object => object.isBone === true || object.type === "Bone");
+      if (!Object.keys(bones).length) {
+        scan(object => object !== modelRoot && !object.isMesh && !object.isLight && !object.isCamera);
+      }
+
+      const rest = new Map();
+      for (const bone of Object.values(bones)) rest.set(bone, bone.quaternion.clone());
+
+      state.glbBones = bones;
+      state.glbBoneRest = rest;
+      state.glbOverride = false;
+      console.info("[ScriptMotion3D] GLB bones mapped:",
+        Object.keys(bones).map(key => key + " = " + bones[key].name).join(", ") || "none");
+      return bones;
+    }
+
+    function resetGLBBonesToRest() {
+      state.glbBoneRest.forEach((quaternion, bone) => bone.quaternion.copy(quaternion));
+    }
+
+    // Writes the procedural joint rotations (from calculatePoseAtTime / blended display pose)
+    // onto the mapped GLB bones.
+    function applyPoseToGLBBones(pose) {
+      if (!pose) return;
+      for (const boneKey in GLB_BONE_POSE_KEY) {
+        const bone = state.glbBones[boneKey];
+        const source = pose[GLB_BONE_POSE_KEY[boneKey]];
+        if (!bone || !source) continue;
+        const axis = GLB_BONE_AXIS[boneKey] || [1, 1, 1];
+        const x = source.x * axis[0];
+        const y = source.y * axis[1];
+        const z = source.z * axis[2];
+        const rest = state.glbBoneRest.get(bone);
+        if (GLB_BONE_REST_RELATIVE && rest) {
+          _glbPoseEuler.set(x, y, z, "XYZ");
+          bone.quaternion.copy(rest).multiply(_glbPoseDelta.setFromEuler(_glbPoseEuler));
+        } else {
+          bone.rotation.set(x, y, z);
+        }
+      }
+    }
+
     function syncGLBAnimation(segment) {
       if (!glbMixer || !loadedGLB || !segment || activeGLBSegment === segment) return;
-      playAnimation(segment.type);
+
+      if (findGLBClip(segment.type)) {
+        // The GLB has a real clip for this action: hand the skeleton back to the mixer.
+        if (state.glbOverride) resetGLBBonesToRest();
+        state.glbOverride = false;
+        playAnimation(segment.type);
+      } else {
+        // No matching clip: stop the current GLB animation (the mixer object stays alive)
+        // and let evaluatePoseAtTime() drive the mapped bones procedurally.
+        glbMixer.stopAllAction();
+        activeGLBAction = null;
+        state.glbOverride = true;
+        if (!Object.keys(state.glbBones).length) {
+          showToast("No clip for this action and no recognizable bones in this GLB.");
+        }
+      }
       activeGLBSegment = segment;
     }
 
@@ -814,6 +974,10 @@
         document.getElementById("glbSizeControl").classList.remove("hidden");
         const importStatus = document.getElementById("glbImportStatus");
         if (importStatus) importStatus.textContent = file.name;
+
+        // Find the common humanoid bones and capture their rest pose BEFORE any
+        // animation runs. Used when an action has no matching clip.
+        mapGLBBones(loadedGLBModel);
 
         glbAnimationClips = gltf.animations || [];
         // Keep the mixer rooted at the actual glTF scene. The wrapper is only
@@ -1423,6 +1587,12 @@
       knight.leftLeg.knee.rotation.set(displayPose.leftKnee.x, displayPose.leftKnee.y, displayPose.leftKnee.z);
       knight.rightLeg.hip.rotation.set(displayPose.rightHip.x, displayPose.rightHip.y, displayPose.rightHip.z);
       knight.rightLeg.knee.rotation.set(displayPose.rightKnee.x, displayPose.rightKnee.y, displayPose.rightKnee.z);
+
+      // GLB with no matching clip for this action: drive its bones with the same
+      // procedural pose. When a clip exists, the AnimationMixer owns the skeleton.
+      if (loadedGLB && state.glbOverride) {
+        applyPoseToGLBBones(displayPose);
+      }
 
       // Discrete state, dummy reaction and HUD use only the real current-time sample.
       knight.sword.visible = loadedGLB ? false : currentPose.swordDrawn;
