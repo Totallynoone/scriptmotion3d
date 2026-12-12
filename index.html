@@ -244,6 +244,28 @@
 
         <div id="parserOutput" aria-live="polite" class="flex flex-wrap items-center gap-1.5 min-h-7 rounded-lg border border-slate-800/80 bg-slate-950/70 px-2.5 py-2"><span class="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mr-1">Parser output</span><span class="text-[10px] text-slate-500">Analyzing script…</span></div>
 
+        <!-- Persistent GLB toolbar: stays available after every import. -->
+        <div id="glbImportToolbar" class="flex flex-wrap items-center gap-3 rounded-xl border border-violet-500/25 bg-violet-500/5 p-3">
+          <div class="flex items-center gap-2">
+            <button id="loadGLBBtn" type="button" class="shrink-0 min-h-10 px-4 rounded-lg bg-violet-500/20 border border-violet-400/50 text-violet-100 hover:bg-violet-500/30 text-xs font-semibold transition">＋ Import / Replace GLB</button>
+            <input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" />
+            <span id="glbImportStatus" class="text-[10px] text-slate-400">No model imported</span>
+          </div>
+          <div id="glbSizeControl" class="hidden flex-1 min-w-[230px] rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Character height</label>
+              <span id="glbSizeValue" class="text-[10px] font-mono text-emerald-200">2.2000 units</span>
+            </div>
+            <input id="glbSizeSlider" type="range" min="0.25" max="5" step="0.0001" value="2.2" class="mt-2 w-full" />
+            <div class="mt-1 flex items-center gap-2">
+              <span class="text-[9px] text-slate-500">Exact height</span>
+              <input id="glbSizeInput" type="number" min="0.25" max="5" step="0.0001" value="2.2000" class="w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs font-mono text-slate-100" />
+              <span class="text-[9px] text-slate-500">world units</span>
+            </div>
+            <div class="mt-1 text-[9px] text-slate-500">Changes the imported character and shared scene scale live.</div>
+          </div>
+        </div>
+
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-[11px] text-slate-400 leading-tight">
             Keywords: <span class="text-slate-300 font-mono">walk, run, turn left/right, jump, crouch/notice, draw, attack/slash, wave, idle</span>
@@ -253,21 +275,7 @@
             <button id="loadProjectBtn" type="button" class="min-h-9 px-3 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 active:bg-slate-600 transition">Load Project</button>
             <input id="loadProjectInput" type="file" accept=".json,application/json" class="hidden" />
           </div>
-          <button id="loadGLBBtn" type="button" class="shrink-0 min-h-9 px-3 rounded-xl bg-violet-500/15 border border-violet-400/40 text-violet-200 hover:bg-violet-500/25 text-xs font-semibold transition">Load GLB</button>
-          <input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" />
-          <div id="glbSizeControl" class="hidden w-full sm:w-auto min-w-[230px] rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
-            <div class="flex items-center justify-between gap-2">
-              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Character / World Scale</label>
-              <span id="glbSizeValue" class="text-[10px] font-mono text-slate-300">2.2000</span>
-            </div>
-            <input id="glbSizeSlider" type="range" min="0.25" max="5" step="0.0001" value="2.2" class="mt-2 w-full" />
-            <div class="mt-1 flex items-center gap-2">
-              <span class="text-[9px] text-slate-500">Target height</span>
-              <input id="glbSizeInput" type="number" min="0.25" max="5" step="0.0001" value="2.2000" class="w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs font-mono text-slate-100" />
-              <span class="text-[9px] text-slate-500">units</span>
-            </div>
-            <div class="mt-1 text-[9px] text-slate-500">Scales character, floor, props, dummy, movement and camera together.</div>
-          </div>
+
           <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
@@ -747,17 +755,23 @@
     // Normalize the entire world around the imported character's measured height.
     // The GLB keeps its native geometry; environment and movement share its scale.
     function updateImportedModelScale() {
-      if (!loadedGLB || !glbOriginalHeight || glbOriginalHeight <= 0) return;
+      if (!loadedGLB || !glbOriginalHeight || glbOriginalHeight <= 0) return false;
+
+      // The target is the imported model's measured height in scene units.
+      // Apply it to the shared world root so the character, floor, props and
+      // motion distances stay in the same coordinate system.
       worldUnitScale = glbTargetHeight / glbOriginalHeight;
-      worldRoot.scale.setScalar(worldUnitScale);
+      worldRoot.scale.set(worldUnitScale, worldUnitScale, worldUnitScale);
       worldRoot.updateMatrixWorld(true);
       loadedGLBGroundOffset = 0;
+
       const sizeLabel = document.getElementById("glbSizeValue");
-      if (sizeLabel) sizeLabel.textContent = "World scale " + worldUnitScale.toPrecision(5) + "× | model height " + glbTargetHeight.toFixed(4);
+      if (sizeLabel) sizeLabel.textContent = glbTargetHeight.toFixed(4) + " units";
       const sizeSlider = document.getElementById("glbSizeSlider");
       const sizeInput = document.getElementById("glbSizeInput");
       if (sizeSlider && Number(sizeSlider.value) !== glbTargetHeight) sizeSlider.value = String(glbTargetHeight);
       if (sizeInput && Number(sizeInput.value) !== glbTargetHeight) sizeInput.value = glbTargetHeight.toFixed(4);
+
       camera.position.set(4.5 * worldUnitScale, 3.2 * worldUnitScale, 5.8 * worldUnitScale);
       controls.target.set(0, 1.1 * worldUnitScale, 0);
       controls.minDistance = 1.8 * worldUnitScale;
@@ -765,9 +779,11 @@
       camera.near = Math.max(0.00001, 0.1 * worldUnitScale);
       camera.far = Math.max(100 * worldUnitScale, 10);
       camera.updateProjectionMatrix();
+      controls.update();
       keyLight.position.set(6 * worldUnitScale, 10 * worldUnitScale, 6 * worldUnitScale);
       rimLight.position.set(-6 * worldUnitScale, 5 * worldUnitScale, -6 * worldUnitScale);
       scene.fog.density = 0.032 / worldUnitScale;
+      return true;
     }
 
     function loadGLBFile(file) {
@@ -818,11 +834,6 @@
         loadedGLB.position.set(0, 0, -1.2);
         loadedGLB.add(loadedGLBOffset);
 
-        // glTF specifies metres, but some assets have centimetre/mm scale baked in.
-        // Measured height determines a shared world scale rather than a model-only scale.
-        updateImportedModelScale();
-        document.getElementById("glbSizeControl").classList.remove("hidden");
-
         loadedGLBModel.traverse(object => {
           if (object.isMesh) {
             object.castShadow = true;
@@ -831,6 +842,13 @@
         });
         worldRoot.add(loadedGLB);
         knight.root.visible = false;
+
+        // Apply sizing only after the new character is attached to the scaled
+        // world. Keep the import button visible so another GLB can be selected.
+        updateImportedModelScale();
+        document.getElementById("glbSizeControl").classList.remove("hidden");
+        const importStatus = document.getElementById("glbImportStatus");
+        if (importStatus) importStatus.textContent = file.name;
 
         glbAnimationClips = gltf.animations || [];
         // Keep the mixer rooted at the actual glTF scene. The wrapper is only
@@ -1862,12 +1880,19 @@
     }
 
     document.getElementById("glbSizeSlider").addEventListener("input", event => {
-      setWorldCharacterHeight(event.target.value);
+      if (!setWorldCharacterHeight(event.target.value)) return;
+      const sizeInput = document.getElementById("glbSizeInput");
+      if (sizeInput) sizeInput.value = glbTargetHeight.toFixed(4);
+    });
+    document.getElementById("glbSizeInput").addEventListener("input", event => {
+      const value = Number(event.target.value);
+      if (!Number.isFinite(value) || value < GLB_MIN_HEIGHT || value > GLB_MAX_HEIGHT) return;
+      setWorldCharacterHeight(value);
     });
     document.getElementById("glbSizeInput").addEventListener("change", event => {
       if (!setWorldCharacterHeight(event.target.value)) {
         event.target.value = glbTargetHeight.toFixed(4);
-        showToast("Height must be between 0.25 and 5.0000 units.");
+        showToast("Height must be between 0.2500 and 5.0000 units.");
       }
     });
 
