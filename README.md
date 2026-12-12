@@ -1,6 +1,6 @@
 # ScriptMotion 3D
 
-A mobile-friendly, browser-based procedural 3D animation studio. Write a short scene description, generate an ordered action sequence, preview it on a rigged low-poly knight, adjust clip timing, and record the viewport.
+A mobile-friendly, browser-based procedural 3D animation studio. Write a short scene description, generate an ordered action sequence, preview it on a rigged low-poly knight, adjust clip timing, save/load portable JSON projects, and record the viewport.
 
 ## Run it
 
@@ -13,6 +13,7 @@ Open the repository's `index.html` through a static host. GitHub Pages and Verce
 - Three built-in scene-script presets
 - Ordered action timeline with individual clip blocks and cue-sheet controls
 - Per-clip duration editing (select a clip and use its Edit control)
+- Save and load portable `.json` project files, including the source script and edited clip durations
 - Scrubbing, play/pause, restart, and loop playback
 - Orbit, follow, cinematic side, and close-up camera modes
 - Toggleable scene props
@@ -20,15 +21,15 @@ Open the repository's `index.html` through a static host. GitHub Pages and Verce
 
 ## Important limitations
 
-This is a procedural prototype, not a full AI animation system. The script parser uses deterministic keyword rules; it does not understand arbitrary natural language. Character geometry and movement are procedural rather than imported production-grade motion-capture assets. The editor does not yet support arbitrary keyframe manipulation, saving/loading project files, GLB export, or robust cross-browser video export. CDN dependencies mean the app is not fully offline.
+This is a procedural prototype, not a full AI animation system. The script parser uses deterministic keyword rules; it does not understand arbitrary natural language. Character geometry and movement are procedural rather than imported production-grade motion-capture assets. The editor does not yet support arbitrary keyframe manipulation, transition blending, GLB export, or robust cross-browser video export. CDN dependencies mean the app is not fully offline.
 
 ## Next milestones
 
 1. Add transition blending between adjacent action clips.
-2. Add a proper editable project format with save/load.
-3. Improve natural-language parsing and action parameter controls.
-4. Add licensed rigged characters and reusable animation assets.
-5. Add GLB export and more reliable video export.
+2. Improve natural-language parsing, parser feedback, and action parameter controls.
+3. Add editable keyframes and reusable animation assets.
+4. Add GLB export and more reliable video export.
+5. Add automated tests and a browser-based regression checklist.
 
 ## License
 
