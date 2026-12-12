@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>ScriptMotion 3D — Prototype 0.1</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0d12;--panel:#131722;--panel2:#191f2c;--line:#293143;--text:#edf1f8;--muted:#9aa6ba;--accent:#8b9cff;--green:#7de0bd}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,Segoe UI,sans-serif}
+header{height:62px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--line);background:#0e1119}
+.brand{font-weight:800;letter-spacing:.2px;font-size:16px}.brand span{color:var(--accent)}.tag{font-size:11px;color:var(--green);border:1px solid #315d52;border-radius:20px;padding:4px 8px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:12px;padding:12px;max-width:1500px;margin:auto}
+.workspace{min-width:0}.viewport{height:min(63vh,620px);min-height:340px;background:radial-gradient(ellipse at 50% 20%,#20283b,#10141e 68%);border:1px solid var(--line);border-radius:12px;overflow:hidden;position:relative}
+#scene{width:100%;height:100%;display:block}.viewlabel{position:absolute;left:14px;top:12px;color:#aeb8ce;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;pointer-events:none}
+.hint{position:absolute;bottom:12px;left:14px;color:#8f9bb0;font-size:11px;pointer-events:none}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font-size:13px;margin:0 0 11px;letter-spacing:.4px}p{color:var(--muted);margin:0 0 10px;font-size:12px}
+textarea{width:100%;min-height:120px;resize:vertical;background:#0d111a;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:11px;font:13px/1.5 inherit;outline:none}
+textarea:focus,input:focus{border-color:var(--accent)}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-weight:650;font-size:12px;cursor:pointer}
+button.primary{background:var(--accent);color:#0b1025;border-color:var(--accent)}button:hover{filter:brightness(1.12)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.side{min-width:0}
+.timeline{padding:13px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-top:12px}
+.timelinehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}.timelinehead strong{font-size:13px}
+input[type=range]{width:100%;accent-color:var(--accent);margin:7px 0}
+.track{display:flex;gap:5px;overflow:auto;padding:7px 0 2px}.clip{flex:0 0 auto;border:1px solid #39445d;background:#20283a;border-radius:6px;padding:6px 9px;font-size:11px;color:#cbd4e7}
+.meta{display:flex;justify-content:space-between;color:var(--muted);font-size:11px}
+.stat{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #222a39;color:var(--muted);font-size:12px}.stat b{color:var(--text);font-weight:650}
+.note{font-size:11px;color:#aab5ca;line-height:1.5}.status{color:var(--green);font-size:11px;min-height:17px;margin-top:8px}
+@media(max-width:850px){main{grid-template-columns:1fr}.viewport{height:48vh;min-height:300px}.side{display:grid;grid-template-columns:1fr 1fr;gap:10px}.side .panel{margin:0}.side .panel:first-child{grid-column:1/-1}}
+@media(max-width:540px){header{padding:0 12px}main{padding:8px;gap:8px}.side{display:block}.side .panel{margin-bottom:8px}.viewport{min-height:280px}.tag{font-size:10px}}
+</style>
+</head>
+<body>
+<header><div class="brand">SCRIPT<span>MOTION</span> 3D</div><div class="tag">PROTOTYPE 0.1 · LOCAL ENGINE</div></header>
+<main>
+<section class="workspace">
+ <div class="viewport"><canvas id="scene" aria-label="Interactive 3D animation preview"></canvas><div class="viewlabel">Scene viewport</div><div class="hint">Drag to orbit · Scroll to zoom</div></div>
+ <div class="timeline">
+  <div class="timelinehead"><strong>Animation timeline</strong><span id="timeLabel" class="meta">0.0s / 8.0s</span></div>
+  <input id="scrubber" type="range" min="0" max="8" step=".01" value="0" aria-label="Animation timeline position">
+  <div class="meta"><span>0s</span><span id="durationLabel">8 seconds</span></div>
+  <div id="clips" class="track"></div>
+  <div class="actions"><button id="playBtn" class="primary">▶ Play</button><button id="resetBtn">↺ Reset</button><button id="exportBtn">Export video</button></div>
+  <div id="status" class="status" role="status"></div>
+ </div>
+</section>
+<aside class="side">
+ <div class="panel">
+  <h2>SCENE SCRIPT</h2>
+  <p>Describe a short sequence. Try the example or write your own.</p>
+  <textarea id="script" aria-label="Scene description">A character walks forward, turns around, jumps, then attacks.</textarea>
+  <div class="actions"><button class="primary" id="generateBtn">Generate animation</button><button id="exampleBtn">Load example</button></div>
+  <div class="status" id="parseStatus">Ready. Supported actions: walk, run, turn, jump, attack, wave, idle.</div>
+ </div>
+ <div class="panel">
+  <h2>SCENE SETTINGS</h2>
+  <div class="stat"><span>Character</span><b>Procedural mannequin</b></div>
+  <div class="stat"><span>Animation engine</span><b>Keyframe playback</b></div>
+  <div class="stat"><span>Camera</span><b>Orbit controls</b></div>
+  <div class="stat"><span>Output</span><b>WebM video</b></div>
+ </div>
+ <div class="panel">
+  <h2>WHAT THIS BUILD CAN DO</h2>
+  <p class="note">This prototype converts supported action words into real 3D character movement using procedural keyframes. It is not yet an AI model, a full character animator, or a professional 3D editor. The character is a placeholder mannequin; custom rigged models and richer motion clips come next.</p>
+ </div>
+</aside>
+</main>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js';
+const canvas=document.querySelector('#scene');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x111725);scene.fog=new THREE.Fog(0x111725,13,30);
+const camera=new THREE.PerspectiveCamera(42,canvas.clientWidth/canvas.clientHeight,.1,100);camera.position.set(5,4.2,8);
+scene.add(new THREE.HemisphereLight(0xbacbff,0x30384a,2));
+const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(4,8,5);key.castShadow=true;scene.add(key);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x222a3b,roughness:.92}));floor.rotation.x=-Math.PI/2;floor.position.y=-.04;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(30,30,0x53617d,0x30394d);grid.position.y=-.025;scene.add(grid);
+const mat=(c,rough=.65)=>new THREE.MeshStandardMaterial({color:c,roughness:rough});
+const blue=mat(0x8196ff),dark=mat(0x26304b),skin=mat(0xe2b995),joint=mat(0x475574);
+function capsule(parent,r,len,m,x,y,z){const o=new THREE.Mesh(new THREE.CapsuleGeometry(r,len,4,8),m);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
+const root=new THREE.Group();scene.add(root);
+const hips=new THREE.Group();hips.position.y=1.02;root.add(hips);
+const torso=capsule(hips,.27,.55,blue,0,.38,0);torso.scale.set(1,1.1,.7);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.19,20,16),skin);head.position.set(0,.91,0);head.castShadow=true;hips.add(head);
+const neck=new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,.13,12),skin);neck.position.set(0,.72,0);hips.add(neck);
+const armL=new THREE.Group();armL.position.set(-.34,.62,0);hips.add(armL);
+const armR=new THREE.Group();armR.position.set(.34,.62,0);hips.add(armR);
+function limb(g,side){const upper=capsule(g,.09,.31,blue,0,-.2,0);upper.rotation.z=side*.12;const elbow=new THREE.Mesh(new THREE.SphereGeometry(.095,12,10),joint);elbow.position.y=-.4;g.add(elbow);const lower=capsule(g,.075,.29,blue,0,-.59,0);lower.rotation.z=side*.08;const hand=new THREE.Mesh(new THREE.SphereGeometry(.085,12,10),skin);hand.position.y=-.79;g.add(hand)}
+limb(armL,-1);limb(armR,1);
+const legL=new THREE.Group();legL.position.set(-.15,0,0);hips.add(legL);
+const legR=new THREE.Group();legR.position.set(.15,0,0);hips.add(legR);
+function leg(g){capsule(g,.115,.38,dark,0,-.27,0);const knee=new THREE.Mesh(new THREE.SphereGeometry(.12,12,10),joint);knee.position.y=-.48;g.add(knee);capsule(g,.09,.35,dark,0,-.7,.01);const foot=new THREE.Mesh(new THREE.BoxGeometry(.19,.11,.32),blue);foot.position.set(0,-.91,.09);foot.castShadow=true;g.add(foot)}
+leg(legL);leg(legR);
+const axes=new THREE.AxesHelper(1.1);axes.position.set(-2.8,0,0);scene.add(axes);
+let duration=8,tracks=[],playing=false,startAt=0,offset=0,last=0;
+const scrub=document.querySelector('#scrubber'),timeLabel=document.querySelector('#timeLabel'),clips=document.querySelector('#clips');
+function action(name,from,to,fn){return {name,from,to,fn}}
+function buildActions(text){
+ const s=text.toLowerCase().replace(/[.,!?;]+/g,' ').replace(/\s+/g,' ').trim();
+ const patterns=[
+  ['run',/\brun(?:s|ning)?\b/g,2.2],['walk',/\bwalk(?:s|ing)?\b/g,2.8],['turn',/\bturn(?:s|ing)?\b|\bturn around\b/g,1.1],
+  ['jump',/\bjump(?:s|ing)?\b/g,1.25],['attack',/\battack(?:s|ing)?\b|\bstrike\b|\bslash\b/g,1.3],
+  ['wave',/\bwave(?:s|ing)?\b/g,1.5],['idle',/\bidle\b|\bwait(?:s|ing)?\b/g,1.5]
+ ];
+ let found=[];for(const [n,re,d] of patterns){const m=s.match(re);if(m)for(let i=0;i<Math.min(m.length,3);i++)found.push({n,d,pos:s.indexOf(m[i])});}
+ found.sort((a,b)=>a.pos-b.pos);
+ const seen=[];for(const f of found){if(!seen.length||seen[seen.length-1].n!==f.n)seen.push(f)}
+ if(!seen.length)seen.push({n:'idle',d:2,pos:0});
+ if(seen.length>8)seen.length=8;
+ let t=0;return seen.map(f=>{const a={name:f.n,from:t,to:t+f.d};t+=f.d;return a}).map(a=>({...a,fn:(p)=>pose(a.name,p)})).map(a=>a);
+}
+function pose(name,p){
+ const wave=Math.sin(p*Math.PI*2),bounce=Math.sin(p*Math.PI);
+ hips.position.set(0,1.02,0);hips.rotation.set(0,0,0);
+ armL.rotation.set(0,0,0);armR.rotation.set(0,0,0);legL.rotation.set(0,0,0);legR.rotation.set(0,0,0);
+ if(name==='walk'||name==='run'){const speed=name==='run'?2:1;const swing=Math.sin(p*Math.PI*4*speed);legL.rotation.x=swing*.65;legR.rotation.x=-swing*.65;armL.rotation.x=-swing*.55;armR.rotation.x=swing*.55;hips.position.y=1.02+Math.abs(Math.sin(p*Math.PI*4*speed))*(name==='run'?.11:.035);root.position.z=-p*(name==='run'?2.6:1.7)}
+ if(name==='turn'){root.rotation.y=p*Math.PI*2}
+ if(name==='jump'){hips.position.y=1.02+Math.sin(p*Math.PI)*1.15;legL.rotation.x=-.35*bounce;legR.rotation.x=-.35*bounce;armL.rotation.x=-1.6*bounce;armR.rotation.x=-1.6*bounce}
+ if(name==='attack'){armR.rotation.x=-1.9+Math.sin(p*Math.PI)*2.7;armR.rotation.z=-.35;hips.rotation.y=-.18*Math.sin(p*Math.PI)}
+ if(name==='wave'){armR.rotation.x=-2.7;armR.rotation.z=-.3+wave*.45}
+ if(name==='idle'){hips.position.y=1.02+Math.sin(p*Math.PI*2)*.018}
+}
+function sample(t){root.position.set(0,0,0);root.rotation.set(0,0,0);pose('idle',0);if(!tracks.length)return;let a=tracks[tracks.length-1];for(const q of tracks)if(t>=q.from&&t<=q.to){a=q;break}a.fn(THREE.MathUtils.clamp((t-a.from)/(a.to-a.from),0,1));}
+function setTracks(t){tracks=t;duration=Math.max(1,t.at(-1)?.to||4);scrub.max=duration;document.querySelector('#durationLabel').textContent=duration.toFixed(1)+' seconds';clips.innerHTML='';for(const a of tracks){const e=document.createElement('span');e.className='clip';e.textContent=a.name.toUpperCase()+' · '+a.from.toFixed(1)+'–'+a.to.toFixed(1)+'s';clips.append(e)}scrub.value=0;offset=0;sample(0);updateTime(0)}
+function updateTime(t){scrub.value=t;timeLabel.textContent=t.toFixed(1)+'s / '+duration.toFixed(1)+'s'}
+function generate(){const text=document.querySelector('#script').value;const raw=buildActions(text);let cursor=0;for(const a of raw){const len=a.to-a.from;a.from=cursor;a.to=cursor+len;cursor+=len}setTracks(raw);document.querySelector('#parseStatus').textContent='Generated '+raw.length+' action clips. This is rule-based script parsing.';document.querySelector('#status').textContent='Scene generated. Press Play to preview.';playing=false;document.querySelector('#playBtn').textContent='▶ Play'}
+document.querySelector('#generateBtn').onclick=generate;
+document.querySelector('#exampleBtn').onclick=()=>{document.querySelector('#script').value='A character runs forward, turns around, jumps, then attacks.';generate()};
+document.querySelector('#playBtn').onclick=()=>{if(playing){playing=false;offset=last;document.querySelector('#playBtn').textContent='▶ Play'}else{if(offset>=duration)offset=0;startAt=performance.now();playing=true;document.querySelector('#playBtn').textContent='Ⅱ Pause'}};
+document.querySelector('#resetBtn').onclick=()=>{playing=false;offset=0;last=0;sample(0);updateTime(0);document.querySelector('#playBtn').textContent='▶ Play'};
+scrub.oninput=()=>{playing=false;offset=Number(scrub.value);last=offset;sample(offset);updateTime(offset);document.querySelector('#playBtn').textContent='▶ Play'};
+document.querySelector('#exportBtn').onclick=()=>{if(!window.MediaRecorder){document.querySelector('#status').textContent='Video recording is not supported by this browser.';return}const stream=renderer.domElement.captureStream(30);let rec;try{rec=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9'})}catch{rec=new MediaRecorder(stream)}const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onstop=()=>{const blob=new Blob(chunks,{type:'video/webm'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='scriptmotion-animation.webm';a.click();URL.revokeObjectURL(url);document.querySelector('#status').textContent='Video export finished.'};offset=0;playing=true;startAt=performance.now();rec.start();document.querySelector('#status').textContent='Recording animation…';const stopAt=duration*1000;const poll=()=>{if(!playing||last>=duration){playing=false;rec.stop();document.querySelector('#playBtn').textContent='▶ Play';return}requestAnimationFrame(poll)};requestAnimationFrame(poll);setTimeout(()=>{if(rec.state==='recording'){playing=false;rec.stop()}},stopAt+250)};
+let drag=false,px=0,py=0,theta=.55,phi=1.08,radius=9;
+canvas.addEventListener('pointerdown',e=>{drag=true;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointerup',()=>drag=false);
+canvas.addEventListener('pointermove',e=>{if(!drag)return;theta-=(e.clientX-px)*.008;phi=THREE.MathUtils.clamp(phi+(e.clientY-py)*.008,.25,1.48);px=e.clientX;py=e.clientY;});
+canvas.addEventListener('wheel',e=>{radius=THREE.MathUtils.clamp(radius+e.deltaY*.008,4,16)},{passive:true});
+function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(canvas);
+function loop(now){requestAnimationFrame(loop);if(playing){last=Math.min(duration,offset+(now-startAt)/1000);sample(last);updateTime(last);if(last>=duration){playing=false;offset=duration;document.querySelector('#playBtn').textContent='▶ Play'}}const target=new THREE.Vector3(0,1.2,0);camera.position.set(Math.sin(theta)*radius*Math.sin(phi),Math.cos(phi)*radius,Math.cos(theta)*radius*Math.sin(phi));camera.lookAt(target);renderer.render(scene,camera)}
+generate();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
