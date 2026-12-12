@@ -217,6 +217,7 @@ These are source-level observations, not all confirmed runtime failures. Test th
 ### Changed
 - Confirmed that the v0.4 source already contained the Save Project and Load Project HTML elements, the hidden JSON file input, and their click/change listeners. The controls had been placed in a separate row below the preset controls, rather than alongside the main Generate Scene action. Moved the actual buttons and file input into the Generate Scene action row so they are visible beside it; retained the existing version-1 JSON download/import handlers.
 - Made the timeline rebuild origin explicit and immutable for each rebuild: X=0, Z=-1.2, yaw=0, with sword state reset. Every clip's start/end transform is then recomputed in sequence from that origin.
+- Added a simple segment-versus-circle movement guard for forward Walk/Run/Jump clips. Their path stops just before the target dummy's 0.9-unit collision radius, preventing repeated forward clips from passing through it.
 - Replaced proximity-only dummy hit feedback with a combined reach-and-facing test. An attack now requires distance <2.3 units and a forward-vector dot product >0.5 (roughly within a 60-degree forward cone), as well as the existing attack animation window.
 - Added timeline block CSS for centered clip labels, clean borders, hover/pressed feedback, and a stronger selected-clip border.
 - Updated the visible prototype version to v0.4.1.
@@ -235,5 +236,6 @@ These are source-level observations, not all confirmed runtime failures. Test th
 - Confirmed explicit event listeners for Save Project click, Load Project click, and JSON file-input change.
 - Parsed the complete inline JavaScript successfully with the JavaScript parser (new Function syntax check).
 - Confirmed the attack hit test includes both the <2.3 distance threshold and the forward-facing dot-product threshold.
+- Confirmed forward locomotion recalculation includes a swept segment/circle check against the dummy before accepting each clip's end position.
 - Confirmed timeline CSS includes centered headings, hover/active states, and a distinct selected state.
 - No browser execution or live 3D playback test was performed. Actual browser downloads, file picker behaviour, spatial movement after repeated clips, dummy hit visuals, and mobile layout still require runtime QA. The facing vector assumes the same +Z-forward/yaw convention used by the timeline movement calculations.
