@@ -211,6 +211,7 @@
         <div class="mt-1">
           <div class="flex items-center justify-between mb-1.5">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Generated Action Sequence</span>
+            <span class="text-[10px] text-slate-500 mr-2">Select a clip, then tap Edit to change its duration</span>
             <span id="stepCountBadge" class="text-[11px] font-mono text-slate-500">0 clips</span>
           </div>
           <div id="cueListContainer" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
@@ -954,6 +955,30 @@
     const cueListContainer = document.getElementById("cueListContainer");
     const stepCountBadge = document.getElementById("stepCountBadge");
 
+    function editClipDuration(index) {
+      const seg = state.timeline[index];
+      if (!seg) return;
+      const raw = window.prompt(`Set duration for ${seg.label} (seconds, 0.2–30):`, seg.duration.toFixed(1));
+      if (raw === null) return;
+      const nextDuration = Number(raw);
+      if (!Number.isFinite(nextDuration) || nextDuration < 0.2 || nextDuration > 30) {
+        showToast("Duration must be a number between 0.2 and 30 seconds.");
+        return;
+      }
+      seg.duration = nextDuration;
+      let cursor = 0;
+      for (const clip of state.timeline) {
+        clip.startTime = cursor;
+        clip.endTime = cursor + clip.duration;
+        cursor = clip.endTime;
+      }
+      state.totalDuration = Math.max(cursor, 0.1);
+      state.currentTime = Math.min(state.currentTime, state.totalDuration);
+      renderTimelineUI();
+      evaluatePoseAtTime(state.currentTime);
+      showToast(`${seg.label} duration set to ${nextDuration.toFixed(1)}s`);
+    }
+
     function renderTimelineUI() {
       timelineBlocksContainer.innerHTML = "";
       cueListContainer.innerHTML = "";
@@ -992,6 +1017,14 @@
           evaluatePoseAtTime(state.currentTime);
         });
         cueListContainer.appendChild(pill);
+
+        const editButton = document.createElement("button");
+        editButton.type = "button";
+        editButton.className = "px-2 py-1 rounded-lg text-[10px] font-semibold border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-700 transition";
+        editButton.textContent = "Edit";
+        editButton.title = `Edit ${seg.label} duration`;
+        editButton.addEventListener("click", () => editClipDuration(idx));
+        cueListContainer.appendChild(editButton);
       });
 
       syncScrubberUI();
