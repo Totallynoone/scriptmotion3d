@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-12  
 **Repository:** https://github.com/Totallynoone/scriptmotion3d  
 **Default branch:** `main`  
-**Current UI milestone:** Prototype v0.4
+**Current UI milestone:** Prototype v0.5
 
 This file is the working handoff for another AI developer. Read this before changing the application. Treat the repository source as authoritative; do not assume features are complete merely because they are listed here.
 
@@ -67,19 +67,19 @@ These are source-level observations, not all confirmed runtime failures. Test th
 - It splits on punctuation and conjunctions; each clause currently yields at most one action. Compound instructions inside one unsplit clause may lose intent.
 - Turns require “turn left/right”; standalone direction words do not trigger turns. Idle requires idle/wait/stand; standalone stop/look/pause do not trigger it. Pull/equip require a weapon noun.
 - Negation detection uses a short preceding-word window for not, no, never, don't, doesn't, didn't, won't, without, avoid, and skip. This remains a deterministic heuristic, not full language understanding.
-- Direction, distance, speed, target identity, emotion, and other modifiers are not represented as action parameters.
+- Script modifiers are not parsed into parameters automatically; movement distance, turn angle, and jump height can now be edited manually per timeline clip in the Clip Settings panel.
 - “Notice” and “crouch” share one action; “draw” and “attack” use simple sword-state rules.
 
 ### Animation and timeline
 - Adjacent clips use a centered 0.20-second blend (shortened for short clips), sampling poses at the actual start/end edges of the blend window. Pose calculation remains separate from scene application so transition samples do not repeat dummy, sword, or HUD side effects. Source-level only; browser verification pending.
 - Editing duration changes the time available for the same procedural movement and fixed root displacement; it changes perceived speed, not the distance travelled.
-- Movement distances, turn angles, and jump height are hard-coded. There are no user-editable action parameters.
+- Movement distance, turn angle, and jump height are editable per clip through sliders; values are stored in each segment's `param` object. Speed and target selection remain unsupported.
 - Sword visibility changes discretely during the draw action; there is no detailed draw/sheath animation or collision.
 - The dummy reaction is a proximity/time-window visual effect, not actual hit detection, weapon contact, or combat simulation.
 - Timeline clips can be moved left/right, duplicated, deleted (the final remaining clip is protected), and a new Idle clip can be inserted. Each structural edit rebuilds contiguous timing and recomputes root positions, yaw, and sword-state progression from the start of the sequence.
 
 ### Save/load
-- Project JSON is versioned and validates the expected shape and clip sequence.
+- Project JSON schema version 2 stores each clip's `param` object. The loader accepts version 1 (assigning current action defaults) and version 2 (validating and restoring custom parameters).
 - The format stores the source script and clip durations, not a full scene snapshot. Camera choice, prop visibility, character customization, and other future settings are not persisted.
 - Compatibility/migration for future project format versions has not been implemented.
 - Verify import failure leaves the visible scene and editor state unchanged in all edge cases.
@@ -239,3 +239,24 @@ These are source-level observations, not all confirmed runtime failures. Test th
 - Confirmed forward locomotion recalculation includes a swept segment/circle check against the dummy before accepting each clip's end position.
 - Confirmed timeline CSS includes centered headings, hover/active states, and a distinct selected state.
 - No browser execution or live 3D playback test was performed. Actual browser downloads, file picker behaviour, spatial movement after repeated clips, dummy hit visuals, and mobile layout still require runtime QA. The facing vector assumes the same +Z-forward/yaw convention used by the timeline movement calculations.
+
+
+## 12. Changes log — 2026-12-12 (P1 editable movement parameters, v0.5)
+
+### Changed
+- Added a mobile-friendly Clip Settings panel directly below the timeline. Selecting a timeline block or cue opens the selected action's settings.
+- Added per-clip `param` objects. Defaults are Walk distance 1.45, Run distance 2.4, Jump/Jump Back distance 0.85 and height 1.15, and Turn Left/Right angle 90 degrees. These defaults preserve the current source behaviour.
+- Added range sliders: Walk/Run/Jump/Jump Back distance 0.5–5.0 units; Jump/Jump Back height 0.5–2.5 units; Turn Left/Right angle 45–180 degrees. Every action also exposes a duration slider (0.2–30 seconds); non-movement actions show duration only.
+- Slider input updates the selected clip and calls `recalculateTimeline()` immediately, then evaluates the current pose. Later clip positions and yaw therefore cascade from the edited value. Timeline UI refreshes when slider interaction completes.
+- Duplicate now copies the selected clip's custom `param` object rather than reverting to defaults.
+- Bumped project JSON to version 2 and save files now include `param` per clip. Loader accepts version 1 and assigns current defaults; version 2 restores custom parameters after validating the supported fields and ranges.
+- Updated visible prototype version to v0.5.
+
+### Untouched
+- Character rig, camera, props, parser rules, pose blending implementation, WebM recording, Three.js r128, dependencies, and single-file architecture.
+- Existing collision guard and facing-aware dummy hit check.
+
+### Source-level verification only
+- JavaScript syntax parsing passed after the edit.
+- Source checks cover panel DOM, parameter defaults/ranges, slider listeners, immediate timeline recalculation, custom values used by movement/yaw/jump-height calculations, duplicate parameter copying, version-2 saving, and version-1/version-2 loading paths.
+- **No browser/runtime test was performed.** Slider touch behaviour, visual panel layout, playback response to live edits, and actual v1/v2 JSON round-trips remain unverified.
