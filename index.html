@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ScriptMotion 3D — Prototype v0.2</title>
+  <title>ScriptMotion 3D — Prototype v0.3</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -71,7 +71,7 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.2</span>
+          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.3</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -201,6 +201,8 @@
 
         <textarea id="scriptInput" rows="3" placeholder="Describe character actions... e.g., Soldier walks forward, notices enemy, draws sword and attacks." class="w-full rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/40 p-3 text-xs sm:text-sm text-slate-100 font-mono leading-relaxed resize-none outline-none transition"></textarea>
 
+        <div id="parserOutput" aria-live="polite" class="flex flex-wrap items-center gap-1.5 min-h-7 rounded-lg border border-slate-800/80 bg-slate-950/70 px-2.5 py-2"><span class="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mr-1">Parser output</span><span class="text-[10px] text-slate-500">Analyzing script…</span></div>
+
         <div class="flex items-center justify-between gap-3">
           <p class="text-[11px] text-slate-400 leading-tight">
             Keywords: <span class="text-slate-300 font-mono">walk, run, turn left/right, jump, crouch/notice, draw, attack/slash, wave, idle</span>
@@ -233,7 +235,7 @@
 
   <script>
     /**
-     * ScriptMotion 3D — Prototype v0.2
+     * ScriptMotion 3D — Prototype v0.3
      * Self-contained 3D Script-to-Animation Studio using Three.js r128
      */
 
@@ -582,46 +584,97 @@
     // =========================================================================
     // 6. DETERMINISTIC SCRIPT-TO-ACTION PARSER
     // =========================================================================
-    function parseScriptToActions(rawText) {
-      const cleaned = (rawText || "").toLowerCase().trim();
-      if (!cleaned) return ["idle"];
+    const PARSER_RULES = [
+      { action: "run", regex: /\b(run|runs|running|sprint|sprints|charge|charges|dash)\b/i },
+      { action: "walk", regex: /\b(walk|walks|walking|step|steps|march|marches|approach|approaches|move|moves|advance)\b/i },
+      { action: "turnLeft", regex: /\bturn(s|ed|ing)?\s+left\b/i },
+      { action: "turnRight", regex: /\bturn(s|ed|ing)?\s+right\b/i },
+      { action: "jump", regex: /\b(jump|jumps|jumping|leap|leaps|hop|hops)\b/i },
+      { action: "crouch", regex: /\b(notice|notices|spot|spots|crouch|crouches|crouching|duck|sneak|sneaks|alert)\b/i },
+      { action: "draw", regex: /\b(draw|draws|drawing|unsheathe|unsheathes)\b/i },
+      { action: "draw", regex: /\b(equip|equips|equipping|pull|pulls|pulling)\b/i, requiresWeapon: true },
+      { action: "attack", regex: /\b(attack|attacks|attacking|slash|slashes|slashing|strike|strikes|swing|swings|hit|hits|fight)\b/i },
+      { action: "wave", regex: /\b(wave|waves|waving|greet|greets|salute|salutes|hello|hi)\b/i },
+      { action: "idle", regex: /\b(idle|wait|waits|stand|stands)\b/i }
+    ];
+    const NEGATION_REGEX = /\b(not|no|never|don\x27t|doesn\x27t|didn\x27t|won\x27t|without|avoid|skip)\b(?:\W+\w+){0,3}\W*$/i;
+    const WEAPON_NOUN_REGEX = /\b(sword|blade|weapon|dagger|axe|spear|staff|shield)\b/i;
+    const IGNORED_ONLY_REGEX = /\b(stop|stops|stopping|look|looks|looking|pause|pauses|pull|pulls|pulling|equip|equips|equipping|left|right)\b/i;
 
-      // Split into clauses by punctuation or conjunctions ("and", "then", ",", ".", ";")
-      const clauses = cleaned
+    function splitScriptClauses(rawText) {
+      return (rawText || "").toLowerCase().trim()
         .split(/[,.;!?]+|\bthen\b|\band\b|\bafter that\b|\bnext\b/g)
-        .map(s => s.trim())
-        .filter(Boolean);
+        .map(text => text.trim()).filter(Boolean);
+    }
 
-      const actions = [];
-
+    function analyzeScript(rawText) {
+      const clauses = splitScriptClauses(rawText);
+      const recognized = [];
+      const ignored = [];
       for (const clause of clauses) {
-        if (/\b(run|runs|running|sprint|sprints|charge|charges|dash)\b/.test(clause)) {
-          actions.push("run");
-        } else if (/\b(walk|walks|walking|step|steps|march|marches|approach|approaches|move|moves|advance)\b/.test(clause)) {
-          actions.push("walk");
-        } else if (/\bturn(s|ed|ing)?\s+left\b|\bleft\b/.test(clause)) {
-          actions.push("turnLeft");
-        } else if (/\bturn(s|ed|ing)?\s+right\b|\bright\b/.test(clause)) {
-          actions.push("turnRight");
-        } else if (/\b(jump|jumps|jumping|leap|leaps|hop|hops)\b/.test(clause)) {
-          actions.push(/\b(back|backward|backwards)\b/.test(clause) ? "jumpBack" : "jump");
-        } else if (/\b(notice|notices|spot|spots|crouch|crouches|crouching|duck|sneak|sneaks|alert)\b/.test(clause)) {
-          actions.push("crouch");
-        } else if (/\b(draw|draws|drawing|unsheathe|unsheathes|equip|equips|pull)\b/.test(clause)) {
-          actions.push("draw");
-        } else if (/\b(attack|attacks|attacking|slash|slashes|slashing|strike|strikes|swing|swings|hit|hits|fight)\b/.test(clause)) {
-          actions.push("attack");
-        } else if (/\b(wave|waves|waving|greet|greets|salute|salutes|hello|hi)\b/.test(clause)) {
-          actions.push("wave");
-        } else if (/\b(idle|wait|waits|stand|stands|stop|stops|pause|look|looks)\b/.test(clause)) {
-          actions.push("idle");
+        let matched = false;
+        for (const rule of PARSER_RULES) {
+          const match = rule.regex.exec(clause);
+          if (!match || (rule.requiresWeapon && !WEAPON_NOUN_REGEX.test(clause))) continue;
+          const prefix = clause.slice(0, match.index);
+          if (NEGATION_REGEX.test(prefix)) {
+            ignored.push({ phrase: match[0], clause, reason: "negated" });
+          } else {
+            const action = rule.action === "jump" && /\b(back|backward|backwards)\b/i.test(clause) ? "jumpBack" : rule.action;
+            recognized.push({ action, phrase: match[0], clause });
+          }
+          matched = true;
+          break;
+        }
+        if (!matched && IGNORED_ONLY_REGEX.test(clause)) {
+          const match = clause.match(IGNORED_ONLY_REGEX);
+          ignored.push({ phrase: match ? match[0] : clause, clause, reason: "not-an-action" });
         }
       }
+      return { clauses, recognized, ignored, actions: recognized.map(item => item.action) };
+    }
 
-      return actions.length > 0 ? actions : ["idle"];
+    function parseScriptToActions(rawText) {
+      const result = analyzeScript(rawText);
+      return result.actions.length ? result.actions : ["idle"];
+    }
+
+    function renderParserDiagnostics(rawText) {
+      const output = document.getElementById("parserOutput");
+      if (!output) return;
+      const result = analyzeScript(rawText);
+      output.replaceChildren();
+      const heading = document.createElement("span");
+      heading.className = "text-[10px] uppercase tracking-wider font-semibold text-slate-500 mr-1";
+      heading.textContent = "Parser output";
+      output.appendChild(heading);
+      for (const item of result.recognized) {
+        const pill = document.createElement("span");
+        pill.className = "inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-medium";
+        pill.style.color = ACTION_META[item.action].color;
+        pill.style.borderColor = ACTION_META[item.action].color + "66";
+        pill.style.backgroundColor = ACTION_META[item.action].color + "18";
+        pill.textContent = ACTION_META[item.action].label;
+        pill.title = item.clause;
+        output.appendChild(pill);
+      }
+      for (const item of result.ignored) {
+        const note = document.createElement("span");
+        note.className = "inline-flex items-center gap-1 rounded-md border border-slate-700/70 bg-slate-900/70 px-2 py-0.5 text-[10px] text-slate-500";
+        note.textContent = (item.reason === "negated" ? "Ignored: " : "Unmatched: ") + item.phrase;
+        note.title = item.clause;
+        output.appendChild(note);
+      }
+      if (!result.recognized.length) {
+        const warning = document.createElement("span");
+        warning.className = "text-[10px] text-amber-300";
+        warning.textContent = result.clauses.length ? "⚠ No actions recognized — timeline fallback is Idle." : "⚠ Enter a script to analyze.";
+        output.appendChild(warning);
+      }
     }
 
     function buildTimelineFromScript(scriptText) {
+      renderParserDiagnostics(scriptText);
       const actionTypes = parseScriptToActions(scriptText);
       const segments = [];
 
@@ -950,10 +1003,14 @@
           continue;
         }
 
-        const outgoingPose = calculatePoseAtTime(Math.max(outgoing.startTime, boundary - 0.000001));
-        const incomingPose = calculatePoseAtTime(Math.min(incoming.endTime, boundary + 0.000001));
+        // Sample the actual edges of the transition window, preserving the
+        // outgoing stride and incoming action wind-up across the handoff.
+        const windowStart = boundary - halfWindow;
+        const windowEnd = boundary + halfWindow;
+        const outgoingPose = calculatePoseAtTime(windowStart);
+        const incomingPose = calculatePoseAtTime(windowEnd);
         if (outgoingPose && incomingPose) {
-          const blendProgress = smoothstep(boundary - halfWindow, boundary + halfWindow, clampedTime);
+          const blendProgress = smoothstep(windowStart, windowEnd, clampedTime);
           displayPose = blendPoseSnapshots(outgoingPose, incomingPose, blendProgress);
         }
         break;
@@ -1267,6 +1324,7 @@
 
     // Event Listeners: Script Presets & Generate
     const scriptInput = document.getElementById("scriptInput");
+    scriptInput.addEventListener("input", () => renderParserDiagnostics(scriptInput.value));
     document.querySelectorAll(".preset-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         const key = btn.getAttribute("data-preset");
