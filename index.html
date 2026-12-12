@@ -11,6 +11,7 @@
   <!-- Three.js r128 + OrbitControls via CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/loaders/GLTFLoader.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -251,6 +252,8 @@
             <button id="loadProjectBtn" type="button" class="min-h-9 px-3 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 active:bg-slate-600 transition">Load Project</button>
             <input id="loadProjectInput" type="file" accept=".json,application/json" class="hidden" />
           </div>
+          <button id="loadGLBBtn" type="button" class="shrink-0 min-h-9 px-3 rounded-xl bg-violet-500/15 border border-violet-400/40 text-violet-200 hover:bg-violet-500/25 text-xs font-semibold transition">Load GLB</button>
+          <input id="loadGLBInput" type="file" accept=".glb,model/gltf-binary" class="hidden" />
           <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
@@ -625,6 +628,86 @@
 
     const knight = buildKnightCharacter();
     scene.add(knight.root);
+
+    // Optional externally rigged character. The procedural knight remains the fallback.
+    let loadedGLB = null;
+    let glbMixer = null;
+    let glbAnimationClips = [];
+    let activeGLBAction = null;
+    let activeGLBSegment = null;
+    const glbLoader = new THREE.GLTFLoader();
+
+    function findGLBClip(actionType) {
+      const names = {
+        walk: ["Walk", "walk"],
+        run: ["Run", "run"],
+        jump: ["Jump", "jump"],
+        attack: ["Attack", "attack"],
+        idle: ["Idle", "idle"]
+      };
+      const candidates = names[actionType];
+      if (!candidates || !glbAnimationClips.length) return null;
+      for (const name of candidates) {
+        const exact = glbAnimationClips.find(clip => clip.name === name);
+        if (exact) return exact;
+      }
+      if (actionType === "walk") return glbAnimationClips[0];
+      return null;
+    }
+
+    function syncGLBAnimation(segment) {
+      if (!glbMixer || !loadedGLB || !segment || activeGLBSegment === segment) return;
+      const clip = findGLBClip(segment.type);
+      if (!clip) {
+        if (activeGLBAction) activeGLBAction.stop();
+        activeGLBAction = null;
+        activeGLBSegment = segment;
+        showToast("No clip found for: " + segment.type);
+        return;
+      }
+      if (activeGLBAction) activeGLBAction.stop();
+      activeGLBAction = glbMixer.clipAction(clip);
+      activeGLBAction.reset();
+      activeGLBAction.play();
+      activeGLBSegment = segment;
+    }
+
+    function loadGLBFile(file) {
+      if (!file) return;
+      if (!/\\.glb$/i.test(file.name)) {
+        showToast("Please choose a .glb file.");
+        return;
+      }
+      const objectURL = URL.createObjectURL(file);
+      glbLoader.load(objectURL, gltf => {
+        URL.revokeObjectURL(objectURL);
+        if (loadedGLB) {
+          scene.remove(loadedGLB);
+          if (glbMixer) glbMixer.stopAllAction();
+        }
+        loadedGLB = gltf.scene;
+        loadedGLB.position.set(0, 0, -1.2);
+        loadedGLB.rotation.set(0, 0, 0);
+        loadedGLB.traverse(object => {
+          if (object.isMesh) {
+            object.castShadow = true;
+            object.receiveShadow = true;
+          }
+        });
+        scene.add(loadedGLB);
+        knight.root.visible = false;
+        glbAnimationClips = gltf.animations || [];
+        glbMixer = new THREE.AnimationMixer(gltf.scene);
+        activeGLBAction = null;
+        activeGLBSegment = null;
+        showToast("GLB loaded: " + file.name + " (" + glbAnimationClips.length + " animations)");
+        evaluatePoseAtTime(state.currentTime);
+      }, undefined, error => {
+        URL.revokeObjectURL(objectURL);
+        console.error("GLB load failed:", error);
+        showToast("Could not load GLB. Check that the file is valid.");
+      });
+    }
 
     // =========================================================================
     // 6. DETERMINISTIC SCRIPT-TO-ACTION PARSER
@@ -1119,11 +1202,15 @@
         break;
       }
 
-      // Root locomotion must follow the actual timeline sample directly.
-      // Pose blending is for articulated joints only; blending root snapshots can
-      // visually cancel or hold translation around clip handoffs.
+      // Keep timeline transforms for both character paths. GLB skeletal clips animate
+      // their own bones; the timeline continues to drive whole-character locomotion.
       knight.root.position.set(currentPose.root.x, 0, currentPose.root.z);
       knight.root.rotation.y = currentPose.root.yaw;
+      if (loadedGLB) {
+        loadedGLB.position.set(currentPose.root.x, 0, currentPose.root.z);
+        loadedGLB.rotation.y = currentPose.root.yaw;
+        syncGLBAnimation(currentPose.segment);
+      }
 
       // Apply blended articulation once.
       knight.pelvis.position.y = displayPose.pelvisY;
@@ -1538,6 +1625,16 @@
       }
     });
 
+    // Event Listeners: GLB character import
+    document.getElementById("loadGLBBtn").addEventListener("click", () => {
+      document.getElementById("loadGLBInput").click();
+    });
+    document.getElementById("loadGLBInput").addEventListener("change", event => {
+      const file = event.target.files && event.target.files[0];
+      loadGLBFile(file);
+      event.target.value = "";
+    });
+
     // Event Listeners: Script Presets & Generate
     const scriptInput = document.getElementById("scriptInput");
     scriptInput.addEventListener("input", () => renderParserDiagnostics(scriptInput.value));
@@ -1678,6 +1775,11 @@
 
       const dt = Math.min((now - lastTimestamp) / 1000, 0.1);
       lastTimestamp = now;
+
+      if (glbMixer) {
+        glbMixer.timeScale = state.isPlaying ? 1 : 0;
+        glbMixer.update(dt);
+      }
 
       if (state.isPlaying && state.totalDuration > 0) {
         state.currentTime += dt;
