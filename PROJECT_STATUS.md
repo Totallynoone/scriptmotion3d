@@ -1,0 +1,147 @@
+# ScriptMotion 3D — Project Status & AI Handoff
+
+**Last updated:** 2026-12-12  
+**Repository:** https://github.com/Totallynoone/scriptmotion3d  
+**Default branch:** `main`  
+**Current UI milestone:** Prototype v0.2
+
+This file is the working handoff for another AI developer. Read this before changing the application. Treat the repository source as authoritative; do not assume features are complete merely because they are listed here.
+
+## 1. What this project is
+
+ScriptMotion 3D is a browser-based, mobile-friendly procedural animation editor. A user writes a short natural-language scene description, the app converts recognizable action phrases into an ordered timeline, and a procedural 3D character performs those actions in a Three.js viewport.
+
+The intended direction is a lightweight accessible animation tool: script → editable action sequence → preview → save/load → export. It is not currently an AI model that understands arbitrary instructions, and it is not yet a general-purpose 3D animation package.
+
+The earlier external prototype referred to as **“Mid”** was inspiration/reference material only. It is not the product specification and should not be copied blindly. Keep useful ideas, but make engineering decisions based on this repository's goals and actual code quality.
+
+## 2. What is implemented
+
+### Scene and character
+- Three.js r128 scene rendered in a browser canvas.
+- Procedurally assembled low-poly knight/soldier with articulated torso, head, arms, elbows, hips, knees, hand-attached sword, and scabbard.
+- Procedural environment with floor/grid, studio lighting, ruined pillars, and a target dummy.
+- Scene props can be toggled.
+- Four camera modes: orbit, follow, cinematic side, close-up.
+
+### Script-to-timeline
+- Deterministic regular-expression/keyword parser.
+- Recognized action types: `idle`, `walk`, `run`, `turnLeft`, `turnRight`, `jump`, `crouch`, `draw`, `attack`, and `wave`.
+- Three sample scripts/presets.
+- Timeline segments store action type, label, color, start/end time, duration, start/end position, start/end yaw, and sword state.
+- Character root movement and joint rotations are evaluated procedurally from the current timeline time.
+- Each clip has an editable duration (0.2–30 seconds); changing it recalculates following clip timestamps.
+- Timeline blocks and cue-sheet controls can seek to a clip.
+
+### Playback and output
+- Play/pause, restart, loop toggle, and timeline scrubbing.
+- WebM capture using `canvas.captureStream()` and `MediaRecorder`, when supported by the browser.
+- **New in v0.2:** Save Project downloads a versioned JSON file containing the script and per-clip durations. Load Project validates the format, version, clip types, durations, and that the saved clip sequence matches the parsed script before applying it.
+
+## 3. Current architecture
+
+The app is currently a single-page, single-file implementation in `index.html`.
+
+Main code regions:
+1. HTML/CSS layout and CDN imports.
+2. `SCRIPT_PRESETS` and `ACTION_META`: supported sample scripts and action metadata.
+3. `state`: timeline, playback, camera, props, and recording state.
+4. Three.js scene, lighting, floor, and environment.
+5. `buildKnightCharacter()`: procedural character hierarchy.
+6. `parseScriptToActions()` and `buildTimelineFromScript()`: phrase parsing and timeline construction.
+7. `evaluatePoseAtTime()`: root transforms, procedural joint poses, sword visibility, and dummy hit flash.
+8. `updateCameraRig()`: camera modes.
+9. Timeline UI, clip duration editor, scrubber, and cue sheet.
+10. Project JSON save/load.
+11. Playback, presets, camera/prop controls, WebM recording, resize, and animation loop.
+
+External runtime dependencies are loaded from CDNs: Three.js r128, OrbitControls, Tailwind CDN, and Google Fonts. An internet connection is currently required.
+
+## 4. Known limitations and likely bugs to investigate
+
+These are source-level observations, not all confirmed runtime failures. Test them in a real browser before marking them fixed.
+
+### Script understanding
+- The parser is keyword matching, not an LLM or semantic parser. Unrecognized clauses are silently ignored; if nothing matches, the result becomes an idle clip.
+- It splits on punctuation and conjunctions, then uses an `if/else if` chain. A clause can produce only one action, so compound instructions in one clause may lose intent.
+- Some broad tokens can cause false positives. For example, a clause containing the standalone word “left” or “right” may be interpreted as a turn even when it describes something else.
+- Negation is not understood: “does not attack” can still match attack.
+- Direction, distance, speed, target identity, emotion, and other modifiers are not represented as action parameters.
+- “Notice” and “crouch” share one action; “draw” and “attack” use simple sword-state rules.
+
+### Animation and timeline
+- There is no transition blending between adjacent clips. Each action calculates a fresh pose from a neutral baseline, so changing action types can visibly snap.
+- Editing duration changes the time available for the same procedural movement and fixed root displacement; it changes perceived speed, not the distance travelled.
+- Movement distances, turn angles, and jump height are hard-coded. There are no user-editable action parameters.
+- Sword visibility changes discretely during the draw action; there is no detailed draw/sheath animation or collision.
+- The dummy reaction is a proximity/time-window visual effect, not actual hit detection, weapon contact, or combat simulation.
+- Timeline selection seeks to the beginning of a clip, but there is no drag-to-reorder, duplicate, delete, split, or trim-handle editing yet.
+
+### Save/load
+- Project JSON is versioned and validates the expected shape and clip sequence.
+- The format stores the source script and clip durations, not a full scene snapshot. Camera choice, prop visibility, character customization, and other future settings are not persisted.
+- Compatibility/migration for future project format versions has not been implemented.
+- Verify import failure leaves the visible scene and editor state unchanged in all edge cases.
+
+### Recording and browser support
+- WebM depends on browser support for canvas capture and MediaRecorder/MIME types. Support and download behaviour vary, especially on mobile browsers.
+- The current recorder is real-time and can be affected by background-tab throttling or device performance.
+- Stream-track cleanup and recorder error handling deserve review.
+- Export currently records the viewport canvas, not a full editor UI capture.
+- CDN failures or offline use will prevent startup; there is no bundled/offline build.
+- Mobile layout, touch orbit controls, file picker, JSON download, and WebM download need testing on actual Android Chrome/Samsung Internet.
+
+### Engineering quality
+- The app has no automated test suite, linting, build pipeline, or module separation.
+- Most logic is global and lives in one large HTML file, which makes regressions easy.
+- No license has been selected. Do not add third-party models, textures, or animation assets without checking their licenses and recording attribution.
+
+## 5. What remains — recommended order
+
+### P0 — Verify and stabilize
+1. Run the app in desktop Chromium and Android Chrome/Samsung Internet.
+2. Check console errors, WebGL initialization, resize/orientation changes, all camera modes, and playback controls.
+3. Test every preset and each supported action individually.
+4. Test JSON round-trip: save → reload page → load → compare script, clip order, durations, and playback.
+5. Test malformed JSON, wrong version, invalid action, out-of-range duration, and mismatched script/clip sequence.
+6. Test WebM export where supported; confirm recorder stops, downloads, and releases media tracks.
+
+### P1 — Improve the core animation experience
+1. Implement pose blending between clips (interpolate joint transforms and root transform without recursively evaluating clips or duplicating side effects).
+2. Add parser diagnostics that show recognized actions and warn about ignored/ambiguous phrases.
+3. Replace broad keyword matches with a clearer tokenizer/rule table and explicit negation handling.
+4. Add action parameters: distance, speed, turn angle, jump height, and optional target.
+5. Add clip operations: reorder, duplicate, delete, and insert.
+
+### P2 — Make it a useful editor
+1. Add keyframe editing or a compact curve/timeline representation.
+2. Persist more project settings and add format migrations.
+3. Separate JavaScript into modules and add tests for parser, timeline construction, pose evaluation, and project validation.
+4. Add undo/redo and autosave.
+5. Add more characters and properly licensed animation assets.
+
+### P3 — Export and distribution
+1. Add GLB export only after confirming animation data can be represented correctly.
+2. Improve deterministic/offline recording or provide a clear export capability matrix.
+3. Bundle dependencies for offline use and production deployment.
+4. Add deployment workflow (GitHub Pages or another static host) and test the hosted build.
+
+## 6. Rules for future AI contributors
+
+- Read this file and the current `index.html` before editing.
+- Do not overwrite the app with a generated template or replace the architecture without a concrete reason.
+- Do not claim browser/runtime verification unless you actually ran the app.
+- Keep the app usable on narrow mobile screens; test touch interactions and file controls.
+- Keep project import defensive: validate version, size, types, ranges, and consistency before mutating current state.
+- Avoid `innerHTML` with user-controlled text. Prefer `textContent` or DOM construction.
+- Do not introduce paid APIs or require an API key for core functionality.
+- Keep external asset licenses and attribution explicit.
+- Update this file and README when features or limitations materially change.
+- Add tests for pure logic before making broad parser/timeline changes.
+
+## 7. Verification record for this update
+
+- GitHub source was fetched before modification.
+- v0.2 project save/load controls and JSON handling were added to `index.html`.
+- Static source checks confirmed the new handlers exist, braces are balanced, and the inline script closes.
+- The application has **not** been executed in a browser as part of this update. Therefore rendering, actual file downloads, project round-trip, and mobile behaviour remain unverified.
