@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ScriptMotion 3D — Prototype v0.6.1</title>
+  <title>ScriptMotion 3D — Prototype v0.6.2</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -107,7 +107,7 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.6.1</span>
+          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.6.2</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -254,6 +254,13 @@
           </div>
           <button id="loadGLBBtn" type="button" class="shrink-0 min-h-9 px-3 rounded-xl bg-violet-500/15 border border-violet-400/40 text-violet-200 hover:bg-violet-500/25 text-xs font-semibold transition">Load GLB</button>
           <input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" />
+          <div id="glbSizeControl" class="hidden w-full sm:w-auto min-w-[190px] flex-1 sm:flex-none rounded-lg border border-slate-700/80 bg-slate-950/80 px-3 py-2">
+            <div class="flex items-center justify-between gap-3 mb-1">
+              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Imported Model Size</label>
+              <span id="glbSizeValue" class="text-[10px] font-mono text-sky-300">1.00×</span>
+            </div>
+            <input id="glbSizeSlider" type="range" min="0.10" max="3.00" step="0.05" value="1" class="w-full" disabled />
+          </div>
           <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
@@ -282,7 +289,7 @@
 
   <script>
     /**
-     * ScriptMotion 3D — Prototype v0.6.1
+     * ScriptMotion 3D — Prototype v0.6.2
      * Self-contained 3D Script-to-Animation Studio using Three.js r128
      */
 
@@ -632,6 +639,8 @@
     // Optional externally rigged character. The procedural knight remains the fallback.
     let loadedGLB = null;
     let loadedGLBGroundOffset = 0;
+    let loadedGLBBaseScale = null;
+    let glbSizeMultiplier = 1;
     let glbMixer = null;
     let glbAnimationClips = [];
     let activeGLBAction = null;
@@ -694,6 +703,21 @@
       activeGLBSegment = segment;
     }
 
+    function updateImportedModelScale() {
+      if (!loadedGLB || !loadedGLBBaseScale) return;
+
+      loadedGLB.scale.copy(loadedGLBBaseScale).multiplyScalar(glbSizeMultiplier);
+      loadedGLB.position.y = 0;
+      loadedGLB.updateMatrixWorld(true);
+
+      const scaledBox = new THREE.Box3().setFromObject(loadedGLB);
+      loadedGLBGroundOffset = scaledBox.isEmpty() ? 0 : -scaledBox.min.y;
+      loadedGLB.position.y = loadedGLBGroundOffset;
+
+      const sizeLabel = document.getElementById("glbSizeValue");
+      if (sizeLabel) sizeLabel.textContent = glbSizeMultiplier.toFixed(2) + "×";
+    }
+
     function loadGLBFile(file) {
       if (!file) return;
       const objectURL = URL.createObjectURL(file);
@@ -708,22 +732,30 @@
         loadedGLB.rotation.set(0, 0, 0);
         loadedGLB.position.set(0, 0, -1.2);
 
-        // Normalize every imported model to approximately the procedural
-        // knight's 2-unit height, then offset it so its feet/base touch y=0.
+        // Normalize imported models to a compact 1-unit reference height.
+        // The size slider then lets the user enlarge or shrink that baseline.
+        loadedGLB.position.y = 0;
         loadedGLB.updateMatrixWorld(true);
         const originalBox = new THREE.Box3().setFromObject(loadedGLB);
         const originalHeight = originalBox.max.y - originalBox.min.y;
         if (Number.isFinite(originalHeight) && originalHeight > 0.0001) {
-          const scaleFactor = 2.0 / originalHeight;
+          const scaleFactor = 1.0 / originalHeight;
           loadedGLB.scale.multiplyScalar(scaleFactor);
-          loadedGLB.updateMatrixWorld(true);
-          const scaledBox = new THREE.Box3().setFromObject(loadedGLB);
-          loadedGLBGroundOffset = -scaledBox.min.y;
+          loadedGLBBaseScale = loadedGLB.scale.clone();
+          glbSizeMultiplier = 1;
         } else {
-          loadedGLBGroundOffset = 0;
+          loadedGLBBaseScale = loadedGLB.scale.clone();
+          glbSizeMultiplier = 1;
           console.warn("Imported model has an empty or invalid bounding box.");
         }
-        loadedGLB.position.y = loadedGLBGroundOffset;
+        updateImportedModelScale();
+
+        const sizeControl = document.getElementById("glbSizeControl");
+        const sizeSlider = document.getElementById("glbSizeSlider");
+        sizeControl.classList.remove("hidden");
+        sizeSlider.disabled = false;
+        sizeSlider.value = "1";
+        document.getElementById("glbSizeValue").textContent = "1.00×";
 
         loadedGLB.traverse(object => {
           if (object.isMesh) {
@@ -1675,6 +1707,11 @@
       const file = event.target.files && event.target.files[0];
       loadGLBFile(file);
       event.target.value = "";
+    });
+
+    document.getElementById("glbSizeSlider").addEventListener("input", event => {
+      glbSizeMultiplier = Number(event.target.value) || 1;
+      updateImportedModelScale();
     });
 
     // Event Listeners: Script Presets & Generate
