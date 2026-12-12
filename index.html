@@ -907,7 +907,7 @@
 
       // Calculate Action-Specific Articulation
       if (seg.type === "walk") {
-        const WALK_CYCLE_SPEED = (Math.PI * 4) / 1.5; // Preserve the old 1.5s Walk cadence.
+        const WALK_CYCLE_SPEED = (Math.PI * 4) / ACTION_META.walk.duration; // Match the original p-based cadence at the 1.8s default.
         const cycle = localTime * WALK_CYCLE_SPEED;
         const swing = Math.sin(cycle);
         pelvisY = 0.95 + Math.abs(Math.cos(cycle)) * 0.035;
@@ -923,7 +923,7 @@
         rShoulderX = isSwordDrawn ? -0.35 + swing * 0.15 : swing * 0.45;
         rElbowX = isSwordDrawn ? -0.65 : -0.25;
       } else if (seg.type === "run") {
-        const RUN_CYCLE_SPEED = (Math.PI * 6) / 1.2; // Preserve the old 1.2s Run cadence.
+        const RUN_CYCLE_SPEED = (Math.PI * 6) / ACTION_META.run.duration; // Match the original p-based cadence at the 1.4s default.
         const cycle = localTime * RUN_CYCLE_SPEED;
         const swing = Math.sin(cycle);
         pelvisY = 0.92 + Math.abs(Math.cos(cycle)) * 0.07;
