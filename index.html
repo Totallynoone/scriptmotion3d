@@ -249,16 +249,16 @@
 
           <div id="glbSizeControl" class="hidden flex-1 min-w-[230px] rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
             <div class="flex items-center justify-between gap-2">
-              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Character height</label>
-              <span id="glbSizeValue" class="text-[10px] font-mono text-emerald-200">2.2000 units</span>
+              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Scale Multiplier</label>
+              <span id="glbSizeValue" class="text-[10px] font-mono text-emerald-200">1.000x</span>
             </div>
-            <input id="glbSizeSlider" type="range" min="0.25" max="5" step="0.0001" value="2.2" class="mt-2 w-full" />
+            <input id="glbSizeSlider" type="range" min="0.001" max="5" step="0.001" value="1" class="mt-2 w-full" />
             <div class="mt-1 flex items-center gap-2">
-              <span class="text-[9px] text-slate-500">Exact height</span>
-              <input id="glbSizeInput" type="number" min="0.25" max="5" step="0.0001" value="2.2000" class="w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs font-mono text-slate-100" />
-              <span class="text-[9px] text-slate-500">world units</span>
+              <span class="text-[9px] text-slate-500">Exact multiplier</span>
+              <input id="glbSizeInput" type="number" min="0.001" max="5" step="0.001" value="1" class="w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs font-mono text-slate-100" />
+              <span class="text-[9px] text-slate-500">×</span>
             </div>
-            <div class="mt-1 text-[9px] text-slate-500">Changes the imported character size live; the scene stays fixed.</div>
+            <div class="mt-1 text-[9px] text-slate-500">Applies a direct scale multiplier to the imported character.</div>
           </div>
         </div>
 
@@ -663,11 +663,6 @@
     let loadedGLBModel = null; // Actual imported glTF scene controlled by AnimationMixer.
     let loadedGLBOffset = null; // Stable centering/grounding pivot outside animated root.
     let loadedGLBGroundOffset = 0;
-    let glbOriginalHeight = 0;
-    const GLB_MIN_HEIGHT = 0.25;
-    const GLB_MAX_HEIGHT = 5.0;
-    const GLB_STANDARD_HEIGHT = 2.2;
-    let glbTargetHeight = GLB_STANDARD_HEIGHT;
     let glbMixer = null;
     let glbAnimationClips = [];
     let activeGLBAction = null;
@@ -751,25 +746,24 @@
       activeGLBSegment = segment;
     }
 
-    // Scale ONLY the imported character. Scaling the entire world and camera
-    // together cancels out visually, making the slider appear to do nothing.
-    // The wrapper sits outside the animated glTF root, so animation tracks
-    // cannot overwrite this scale.
+    // Apply the slider's raw multiplier directly to the imported wrapper.
+    // No height normalization or camera/world scaling is involved.
     function updateImportedModelScale() {
-      if (!loadedGLB || !Number.isFinite(glbOriginalHeight) || glbOriginalHeight <= 0) return false;
+      if (!loadedGLB) return false;
 
-      worldUnitScale = 1;
-      worldRoot.scale.set(1, 1, 1);
-      loadedGLB.scale.setScalar(glbTargetHeight / glbOriginalHeight);
-      worldRoot.updateMatrixWorld(true);
-      loadedGLB.updateMatrixWorld(true);
-
-      const sizeLabel = document.getElementById("glbSizeValue");
-      if (sizeLabel) sizeLabel.textContent = glbTargetHeight.toFixed(4) + " units";
       const sizeSlider = document.getElementById("glbSizeSlider");
       const sizeInput = document.getElementById("glbSizeInput");
-      if (sizeSlider && Number(sizeSlider.value) !== glbTargetHeight) sizeSlider.value = String(glbTargetHeight);
-      if (sizeInput && Number(sizeInput.value) !== glbTargetHeight) sizeInput.value = glbTargetHeight.toFixed(4);
+      const multiplier = Number(sizeSlider.value);
+      if (!Number.isFinite(multiplier) || multiplier < 0.001 || multiplier > 5) return false;
+
+      loadedGLB.scale.setScalar(Number(sizeSlider.value));
+      loadedGLB.updateMatrixWorld(true);
+
+      if (sizeInput && Number(sizeInput.value) !== multiplier) {
+        sizeInput.value = String(multiplier);
+      }
+      const sizeLabel = document.getElementById("glbSizeValue");
+      if (sizeLabel) sizeLabel.textContent = multiplier.toFixed(3) + "x";
 
       return true;
     }
@@ -789,29 +783,12 @@
         loadedGLBModel.position.set(0, 0, 0);
         loadedGLBModel.updateMatrixWorld(true);
 
-        // Measure the actual imported geometry before applying our own sizing.
-        // The model is then centered on X/Z and placed on the ground at Y=0.
+        // Bounds are used only to preserve centering and ground placement.
+        // No bounding-box height is measured or used in the scale calculation.
         const originalBox = new THREE.Box3().setFromObject(loadedGLBModel);
-        const originalSize = originalBox.getSize(new THREE.Vector3());
         const originalCenter = originalBox.getCenter(new THREE.Vector3());
-        glbOriginalHeight = originalSize.y;
-        console.log("[ScriptMotion3D] Original GLB bounds:", {
-          width: originalSize.x,
-          height: originalSize.y,
-          depth: originalSize.z,
-          center: { x: originalCenter.x, y: originalCenter.y, z: originalCenter.z },
-          importedRootScale: loadedGLBModel.scale.toArray()
-        });
-
-        if (!Number.isFinite(glbOriginalHeight) || glbOriginalHeight <= 0.000001) {
-          console.error("[ScriptMotion3D] GLB has an invalid bounding-box height:", glbOriginalHeight);
-          showToast("Could not determine this GLB's size. Check its mesh bounds.");
-          return;
-        }
 
         // Keep centering/grounding OUTSIDE the animated glTF root too.
-        // Bounding-box offsets are in the imported root's transformed space,
-        // so applying them to this parent also handles non-unit root scales.
         loadedGLBOffset = new THREE.Group();
         loadedGLBOffset.name = "ScriptMotion3D_GLB_Center_Offset";
         loadedGLBOffset.position.set(-originalCenter.x, -originalBox.min.y, -originalCenter.z);
@@ -1857,30 +1834,24 @@
       event.target.value = "";
     });
 
-    // Four-decimal target-height control. It changes the shared world scale,
-    // never the GLB in isolation, so proportions and movement remain consistent.
-    function setWorldCharacterHeight(value) {
-      const height = Number(value);
-      if (!Number.isFinite(height) || height < GLB_MIN_HEIGHT || height > GLB_MAX_HEIGHT) return false;
-      glbTargetHeight = height;
-      updateImportedModelScale();
-      return true;
-    }
-
+    // Raw multiplier controls: the wrapper scale always equals the slider value.
     document.getElementById("glbSizeSlider").addEventListener("input", event => {
-      if (!setWorldCharacterHeight(event.target.value)) return;
+      const value = Number(event.target.value);
       const sizeInput = document.getElementById("glbSizeInput");
-      if (sizeInput) sizeInput.value = glbTargetHeight.toFixed(4);
+      if (sizeInput) sizeInput.value = String(value);
+      updateImportedModelScale();
     });
     document.getElementById("glbSizeInput").addEventListener("input", event => {
       const value = Number(event.target.value);
-      if (!Number.isFinite(value) || value < GLB_MIN_HEIGHT || value > GLB_MAX_HEIGHT) return;
-      setWorldCharacterHeight(value);
+      if (!Number.isFinite(value) || value < 0.001 || value > 5) return;
+      document.getElementById("glbSizeSlider").value = String(value);
+      updateImportedModelScale();
     });
     document.getElementById("glbSizeInput").addEventListener("change", event => {
-      if (!setWorldCharacterHeight(event.target.value)) {
-        event.target.value = glbTargetHeight.toFixed(4);
-        showToast("Height must be between 0.2500 and 5.0000 units.");
+      const value = Number(event.target.value);
+      if (!Number.isFinite(value) || value < 0.001 || value > 5) {
+        event.target.value = document.getElementById("glbSizeSlider").value;
+        showToast("Scale multiplier must be between 0.001 and 5.");
       }
     });
 
