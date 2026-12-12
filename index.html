@@ -784,29 +784,38 @@
     }
 
     // =========================================================================
-    // 6. DETERMINISTIC SCRIPT-TO-ACTION PARSER
+    // 6. CONTEXT-AWARE SCRIPT-TO-ACTION PARSER
     // =========================================================================
     const PARSER_RULES = [
-      { action: "run", regex: /\b(run|runs|running|sprint|sprints|charge|charges|dash)\b/i },
-      { action: "walk", regex: /\b(walk|walks|walking|step|steps|march|marches|approach|approaches|move|moves|advance)\b/i },
-      { action: "turnLeft", regex: /\bturn(s|ed|ing)?\s+left\b/i },
-      { action: "turnRight", regex: /\bturn(s|ed|ing)?\s+right\b/i },
-      { action: "jump", regex: /\b(jump|jumps|jumping|leap|leaps|hop|hops)\b/i },
-      { action: "crouch", regex: /\b(notice|notices|spot|spots|crouch|crouches|crouching|duck|sneak|sneaks|alert)\b/i },
-      { action: "draw", regex: /\b(draw|draws|drawing|unsheathe|unsheathes)\b/i },
-      { action: "draw", regex: /\b(equip|equips|equipping|pull|pulls|pulling)\b/i, requiresWeapon: true },
-      { action: "attack", regex: /\b(attack|attacks|attacking|slash|slashes|slashing|strike|strikes|swing|swings|hit|hits|fight)\b/i },
-      { action: "wave", regex: /\b(wave|waves|waving|greet|greets|salute|salutes|hello|hi)\b/i },
-      { action: "idle", regex: /\b(idle|wait|waits|stand|stands)\b/i }
+      { action: "run", regex: /\\b(run|runs|running|sprint|sprints|charge|charges|dash)\\b/i },
+      { action: "walk", regex: /\\b(walk|walks|walking|crawl|crawls|crawling|step|steps|march|marches|approach|approaches|move|moves|advance)\\b/i },
+      { action: "turnLeft", regex: /\\bturn(s|ed|ing)?\\s+left\\b/i },
+      { action: "turnRight", regex: /\\bturn(s|ed|ing)?\\s+right\\b/i },
+      { action: "jump", regex: /\\b(jump|jumps|jumping|leap|leaps|hop|hops)\\b/i },
+      { action: "crouch", regex: /\\b(notice|notices|spot|spots|crouch|crouches|crouching|duck|sneak|sneaks|alert)\\b/i },
+      { action: "draw", regex: /\\b(draw|draws|drawing|unsheathe|unsheathes)\\b/i },
+      { action: "draw", regex: /\\b(equip|equips|equipping|pull|pulls|pulling)\\b/i, requiresWeapon: true },
+      { action: "attack", regex: /\\b(attack|attacks|attacking|slash|slashes|slashing|strike|strikes|swing|swings|hit|hits|fight)\\b/i },
+      { action: "wave", regex: /\\b(wave|waves|waving|greet|greets|salute|salutes|hello|hi)\\b/i },
+      { action: "idle", regex: /\\b(idle|wait|waits|stand|stands)\\b/i }
     ];
-    const NEGATION_REGEX = /\b(not|no|never|don\x27t|doesn\x27t|didn\x27t|won\x27t|without|avoid|skip)\b(?:\W+\w+){0,3}\W*$/i;
-    const WEAPON_NOUN_REGEX = /\b(sword|blade|weapon|dagger|axe|spear|staff|shield)\b/i;
-    const IGNORED_ONLY_REGEX = /\b(stop|stops|stopping|look|looks|looking|pause|pauses|pull|pulls|pulling|equip|equips|equipping|left|right)\b/i;
+    const NEGATION_REGEX = /\\b(not|no|never|don\\x27t|doesn\\x27t|didn\\x27t|won\\x27t|without|avoid|skip)\\b(?:\\W+\\w+){0,3}\\W*$/i;
+    const WEAPON_NOUN_REGEX = /\\b(sword|blade|weapon|dagger|axe|spear|staff|shield)\\b/i;
+    const IGNORED_ONLY_REGEX = /\\b(stop|stops|stopping|look|looks|looking|pause|pauses|pull|pulls|pulling|equip|equips|equipping|left|right)\\b/i;
+    const SPATIAL_TARGET_REGEX = /\\b(dummy|target\\s+dummy)\\b/i;
 
     function splitScriptClauses(rawText) {
       return (rawText || "").toLowerCase().trim()
-        .split(/[,.;!?]+|\bthen\b|\band\b|\bafter that\b|\bnext\b/g)
+        .split(/[,.;!?]+|\\bthen\\b|\\band\\b|\\bafter that\\b|\\bnext\\b/g)
         .map(text => text.trim()).filter(Boolean);
+    }
+
+    function modifierForAction(action, clause, phrase) {
+      if (action === "walk" && /\\b(slow|slowly|crawl|crawling)\\b/i.test(clause)) return "slow";
+      if (action === "run" && /\\b(fast|sprint|charge)\\b/i.test(clause)) return "fast";
+      if (action === "jump" && /\\b(high)\\b/i.test(clause)) return "high";
+      if (action === "jump" && /\\b(low)\\b/i.test(clause)) return "low";
+      return null;
     }
 
     function analyzeScript(rawText) {
@@ -822,8 +831,14 @@
           if (NEGATION_REGEX.test(prefix)) {
             ignored.push({ phrase: match[0], clause, reason: "negated" });
           } else {
-            const action = rule.action === "jump" && /\b(back|backward|backwards)\b/i.test(clause) ? "jumpBack" : rule.action;
-            recognized.push({ action, phrase: match[0], clause });
+            const action = rule.action === "jump" && /\\b(back|backward|backwards)\\b/i.test(clause) ? "jumpBack" : rule.action;
+            recognized.push({
+              action,
+              phrase: match[0],
+              clause,
+              modifier: modifierForAction(action, clause, match[0]),
+              spatialTarget: SPATIAL_TARGET_REGEX.test(clause)
+            });
           }
           matched = true;
           break;
@@ -856,9 +871,16 @@
         pill.style.color = ACTION_META[item.action].color;
         pill.style.borderColor = ACTION_META[item.action].color + "66";
         pill.style.backgroundColor = ACTION_META[item.action].color + "18";
-        pill.textContent = ACTION_META[item.action].label;
+        const modifierLabel = item.modifier ? " (" + item.modifier.charAt(0).toUpperCase() + item.modifier.slice(1) + ")" : "";
+        pill.textContent = ACTION_META[item.action].label + modifierLabel;
         pill.title = item.clause;
         output.appendChild(pill);
+      }
+      if (result.recognized.some(item => item.spatialTarget)) {
+        const targetNote = document.createElement("span");
+        targetNote.className = "inline-flex items-center rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] text-cyan-300";
+        targetNote.textContent = "Distance recalculated to target";
+        output.appendChild(targetNote);
       }
       for (const item of result.ignored) {
         const note = document.createElement("span");
@@ -887,18 +909,20 @@
       const defaults = defaultParamForType(type);
       const raw = rawParam && typeof rawParam === "object" && !Array.isArray(rawParam) ? rawParam : {};
       const param = { ...defaults };
+      const targeted = raw.targeted === true;
       for (const field of Object.keys(defaults)) {
         if (raw[field] === undefined || raw[field] === null) continue;
         const value = Number(raw[field]);
-        const range = field === "distance" ? [0.5, 5] : field === "angle" ? [45, 180] : [0.5, 2.5];
+        const range = field === "distance" ? (targeted ? [0, 5] : [0.5, 5]) : field === "angle" ? [45, 180] : [0.5, 2.5];
         if (!Number.isFinite(value) || value < range[0] || value > range[1]) throw new Error("Invalid " + field + " value for " + (ACTION_META[type] || ACTION_META.idle).label + ".");
         param[field] = value;
       }
+      if (targeted && (type === "walk" || type === "run")) param.targeted = true;
       return param;
     }
 
     function recalculateTimeline() {
-      // Always rebuild from the scene's absolute start, never from cached clip transforms.
+      // Rebuild from the scene's absolute start so edited and targeted clips remain deterministic.
       const origin = Object.freeze({ x: 0, z: -1.2, yaw: 0 });
       let cursor = 0;
       let posX = origin.x;
@@ -917,10 +941,16 @@
         const swordDrawnBefore = swordDrawn;
         let endPos = { x: posX, z: posZ };
         let endYaw = yaw;
-        if (clip.type === "walk") {
-          const dist = clip.param.distance;
-          endPos = { x: posX + Math.sin(yaw) * dist, z: posZ + Math.cos(yaw) * dist };
-        } else if (clip.type === "run") {
+        if ((clip.type === "walk" || clip.type === "run") && clip.param.targeted) {
+          const dx = dummyGroup.position.x - posX;
+          const dz = dummyGroup.position.z - posZ;
+          const targetDistance = Math.max(0, Math.hypot(dx, dz) - 0.9);
+          clip.param.distance = Math.min(5, targetDistance);
+          if (targetDistance > 0.0001) {
+            const travel = Math.min(5, targetDistance);
+            endPos = { x: posX + (dx / Math.hypot(dx, dz)) * travel, z: posZ + (dz / Math.hypot(dx, dz)) * travel };
+          }
+        } else if (clip.type === "walk" || clip.type === "run") {
           const dist = clip.param.distance;
           endPos = { x: posX + Math.sin(yaw) * dist, z: posZ + Math.cos(yaw) * dist };
         } else if (clip.type === "turnLeft") {
@@ -935,9 +965,8 @@
           swordDrawn = true;
         }
 
-        // Stop forward locomotion at the dummy's collision radius so repeated
-        // Walk/Run/Jump clips cannot pass through the target.
-        if (clip.type === "walk" || clip.type === "run" || clip.type === "jump") {
+        // Non-targeted forward movement still respects the dummy collision boundary.
+        if ((clip.type === "walk" || clip.type === "run" || clip.type === "jump") && !clip.param.targeted) {
           const radius = 0.9;
           const moveX = endPos.x - posX;
           const moveZ = endPos.z - posZ;
@@ -995,19 +1024,56 @@
     }
 
     function buildTimelineFromScript(scriptText) {
+      const parsed = analyzeScript(scriptText);
       renderParserDiagnostics(scriptText);
-      const actionTypes = parseScriptToActions(scriptText);
-      state.timeline = actionTypes.map(type => ({
-        type,
-        duration: ACTION_META[type] ? ACTION_META[type].duration : ACTION_META.idle.duration
-      }));
+      const items = parsed.recognized.length ? parsed.recognized : [{ action: "idle", modifier: null, spatialTarget: false }];
+      const timeline = [];
+      for (const item of items) {
+        const type = item.action;
+        const duration = ACTION_META[type] ? ACTION_META[type].duration : ACTION_META.idle.duration;
+        const param = defaultParamForType(type);
+        let adjustedDuration = duration;
+
+        if (item.modifier === "slow" && type === "walk") {
+          adjustedDuration *= 1.5;
+          param.distance *= 0.5;
+        } else if (item.modifier === "fast" && type === "run") {
+          adjustedDuration *= 0.7;
+          param.distance *= 1.5;
+        } else if (item.modifier === "high" && (type === "jump" || type === "jumpBack")) {
+          param.height = 2.5;
+        } else if (item.modifier === "low" && (type === "jump" || type === "jumpBack")) {
+          param.height = 0.5;
+        }
+
+        if (item.spatialTarget && (type === "walk" || type === "run")) {
+          param.targeted = true;
+        } else if (item.spatialTarget && type === "attack") {
+          // Attacking a named target implies approaching it first when outside reach.
+          const dx = dummyGroup.position.x;
+          const dz = dummyGroup.position.z - (-1.2);
+          const approachDistance = Math.max(0, Math.hypot(dx, dz) - 0.9);
+          if (approachDistance > 0.02) {
+            timeline.push({
+              type: "walk",
+              duration: ACTION_META.walk.duration,
+              param: { distance: approachDistance, targeted: true }
+            });
+          }
+        }
+
+        timeline.push({ type, duration: adjustedDuration, param });
+      }
+
+      state.timeline = timeline;
       state.selectedClipIndex = 0;
       state.currentTime = 0;
       recalculateTimeline();
       renderTimelineUI();
       evaluatePoseAtTime(0);
     }
-
+    // =========================================================================
+    // 7. PROCEDURAL KEYFRAME POSE EVALUATOR
     // =========================================================================
     // 7. PROCEDURAL KEYFRAME POSE EVALUATOR
     // =========================================================================
