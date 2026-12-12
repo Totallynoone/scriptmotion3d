@@ -711,8 +711,8 @@
       return t * t * (3 - 2 * t);
     }
 
-    function evaluatePoseAtTime(time) {
-      if (!state.timeline.length) return;
+    function calculatePoseAtTime(time) {
+      if (!state.timeline.length) return null;
 
       const clampedTime = Math.max(0, Math.min(time, state.totalDuration));
       let seg = state.timeline[state.timeline.length - 1];
@@ -727,13 +727,10 @@
       const p = Math.max(0, Math.min(1, localTime / seg.duration)); // normalized progress 0..1
       const smoothP = smoothstep(0, 1, p);
 
-      // Root Transform (World Position & Yaw)
-      const worldX = seg.startPos.x + (seg.endPos.x - seg.startPos.x) * smoothP;
-      const worldZ = seg.startPos.z + (seg.endPos.z - seg.startPos.z) * smoothP;
+      // Root transform snapshot. Translation stays linear; yaw uses smoothstep.
+      const worldX = seg.startPos.x + (seg.endPos.x - seg.startPos.x) * p;
+      const worldZ = seg.startPos.z + (seg.endPos.z - seg.startPos.z) * p;
       const worldYaw = seg.startYaw + (seg.endYaw - seg.startYaw) * smoothP;
-
-      knight.root.position.set(worldX, 0, worldZ);
-      knight.root.rotation.y = worldYaw;
 
       // Reset default neutral stance
       let pelvisY = 0.95 + Math.sin(clampedTime * 3.0) * 0.015;
@@ -757,12 +754,10 @@
         isSwordDrawn = true;
       }
 
-      // Reset dummy hit reaction
-      dummyGroup.rotation.x = 0;
-      dummyGroup.rotation.z = 0;
-      dummyBodyMat.emissive.setHex(0x000000);
+      // Calculated as data only; scene side effects are applied once by evaluatePoseAtTime.
+      let dummyHit = 0;
 
-      // Apply Action-Specific Articulation
+      // Calculate Action-Specific Articulation
       if (seg.type === "walk") {
         const cycle = p * Math.PI * 4;
         const swing = Math.sin(cycle);
@@ -867,8 +862,7 @@
         const distToDummy = Math.hypot(worldX - dummyGroup.position.x, worldZ - dummyGroup.position.z);
         if (state.showProps && distToDummy < 2.6 && p > 0.48 && p < 0.85) {
           const hitWave = Math.sin(((p - 0.48) / 0.37) * Math.PI);
-          dummyGroup.rotation.x = hitWave * 0.32;
-          dummyBodyMat.emissive.setHex(0x991b1b);
+          dummyHit = hitWave;
         }
       } else if (seg.type === "wave") {
         const raise = Math.min(1, p * 4) * Math.min(1, (1 - p) * 4);
@@ -886,30 +880,109 @@
         lElbowX = -0.42;
       }
 
-      // Apply Joint Rotations
-      knight.pelvis.position.y = pelvisY;
-      knight.torso.rotation.set(torsoPitch, torsoYaw, torsoRoll);
-      knight.head.rotation.set(headPitch, headYaw, 0);
+      return {
+        segment: seg,
+        progress: p,
+        root: { x: worldX, z: worldZ, yaw: worldYaw },
+        pelvisY,
+        torso: { x: torsoPitch, y: torsoYaw, z: torsoRoll },
+        head: { x: headPitch, y: headYaw, z: 0 },
+        leftShoulder: { x: lShoulderX, y: 0, z: lShoulderZ },
+        leftElbow: { x: lElbowX, y: 0, z: 0 },
+        rightShoulder: { x: rShoulderX, y: 0, z: rShoulderZ },
+        rightElbow: { x: rElbowX, y: 0, z: 0 },
+        leftHip: { x: lHipX, y: 0, z: 0 },
+        leftKnee: { x: lKneeX, y: 0, z: 0 },
+        rightHip: { x: rHipX, y: 0, z: 0 },
+        rightKnee: { x: rKneeX, y: 0, z: 0 },
+        swordDrawn: isSwordDrawn,
+        dummyHit
+      };
+    }
 
-      knight.leftArm.shoulder.rotation.set(lShoulderX, 0, lShoulderZ);
-      knight.leftArm.elbow.rotation.set(lElbowX, 0, 0);
+    const POSE_BLEND_WINDOW = 0.20;
 
-      knight.rightArm.shoulder.rotation.set(rShoulderX, 0, rShoulderZ);
-      knight.rightArm.elbow.rotation.set(rElbowX, 0, 0);
+    function blendPoseSnapshots(from, to, amount) {
+      const mix = (a, b) => a + (b - a) * amount;
+      const result = {
+        root: {
+          x: mix(from.root.x, to.root.x),
+          z: mix(from.root.z, to.root.z),
+          yaw: mix(from.root.yaw, to.root.yaw)
+        },
+        pelvisY: mix(from.pelvisY, to.pelvisY)
+      };
+      const jointNames = [
+        "torso", "head", "leftShoulder", "leftElbow", "rightShoulder",
+        "rightElbow", "leftHip", "leftKnee", "rightHip", "rightKnee"
+      ];
+      for (const name of jointNames) {
+        result[name] = {
+          x: mix(from[name].x, to[name].x),
+          y: mix(from[name].y, to[name].y),
+          z: mix(from[name].z, to[name].z)
+        };
+      }
+      return result;
+    }
 
-      knight.leftLeg.hip.rotation.set(lHipX, 0, 0);
-      knight.leftLeg.knee.rotation.set(lKneeX, 0, 0);
+    function evaluatePoseAtTime(time) {
+      if (!state.timeline.length) return;
 
-      knight.rightLeg.hip.rotation.set(rHipX, 0, 0);
-      knight.rightLeg.knee.rotation.set(rKneeX, 0, 0);
+      const clampedTime = Math.max(0, Math.min(time, state.totalDuration));
+      const currentPose = calculatePoseAtTime(clampedTime);
+      if (!currentPose) return;
 
-      // Sword visibility in hand vs scabbard
-      knight.sword.visible = isSwordDrawn;
+      let displayPose = currentPose;
 
-      // Update HUD Readouts
-      document.getElementById("activeActionBadge").textContent = seg.label;
-      document.getElementById("activeActionDot").style.backgroundColor = seg.color;
-      document.getElementById("posReadout").textContent = `X: ${worldX.toFixed(2)}  Z: ${worldZ.toFixed(2)}`;
+      // Blend across a short window centered on each boundary. Samples are
+      // calculated independently and have no scene/UI side effects.
+      for (let i = 0; i < state.timeline.length - 1; i++) {
+        const outgoing = state.timeline[i];
+        const incoming = state.timeline[i + 1];
+        const boundary = incoming.startTime;
+        const halfWindow = Math.min(
+          POSE_BLEND_WINDOW * 0.5,
+          outgoing.duration * 0.45,
+          incoming.duration * 0.45
+        );
+        if (halfWindow <= 0 || clampedTime < boundary - halfWindow || clampedTime > boundary + halfWindow) {
+          continue;
+        }
+
+        const outgoingPose = calculatePoseAtTime(Math.max(outgoing.startTime, boundary - 0.000001));
+        const incomingPose = calculatePoseAtTime(Math.min(incoming.endTime, boundary + 0.000001));
+        if (outgoingPose && incomingPose) {
+          const blendProgress = smoothstep(boundary - halfWindow, boundary + halfWindow, clampedTime);
+          displayPose = blendPoseSnapshots(outgoingPose, incomingPose, blendProgress);
+        }
+        break;
+      }
+
+      // Apply final blended transforms and joints once.
+      knight.root.position.set(displayPose.root.x, 0, displayPose.root.z);
+      knight.root.rotation.y = displayPose.root.yaw;
+      knight.pelvis.position.y = displayPose.pelvisY;
+      knight.torso.rotation.set(displayPose.torso.x, displayPose.torso.y, displayPose.torso.z);
+      knight.head.rotation.set(displayPose.head.x, displayPose.head.y, displayPose.head.z);
+      knight.leftArm.shoulder.rotation.set(displayPose.leftShoulder.x, displayPose.leftShoulder.y, displayPose.leftShoulder.z);
+      knight.leftArm.elbow.rotation.set(displayPose.leftElbow.x, displayPose.leftElbow.y, displayPose.leftElbow.z);
+      knight.rightArm.shoulder.rotation.set(displayPose.rightShoulder.x, displayPose.rightShoulder.y, displayPose.rightShoulder.z);
+      knight.rightArm.elbow.rotation.set(displayPose.rightElbow.x, displayPose.rightElbow.y, displayPose.rightElbow.z);
+      knight.leftLeg.hip.rotation.set(displayPose.leftHip.x, displayPose.leftHip.y, displayPose.leftHip.z);
+      knight.leftLeg.knee.rotation.set(displayPose.leftKnee.x, displayPose.leftKnee.y, displayPose.leftKnee.z);
+      knight.rightLeg.hip.rotation.set(displayPose.rightHip.x, displayPose.rightHip.y, displayPose.rightHip.z);
+      knight.rightLeg.knee.rotation.set(displayPose.rightKnee.x, displayPose.rightKnee.y, displayPose.rightKnee.z);
+
+      // Discrete state, dummy reaction and HUD use only the real current-time sample.
+      knight.sword.visible = currentPose.swordDrawn;
+      dummyGroup.rotation.x = currentPose.dummyHit * 0.32;
+      dummyGroup.rotation.z = 0;
+      dummyBodyMat.emissive.setHex(currentPose.dummyHit > 0 ? 0x991b1b : 0x000000);
+      document.getElementById("activeActionBadge").textContent = currentPose.segment.label;
+      document.getElementById("activeActionDot").style.backgroundColor = currentPose.segment.color;
+      document.getElementById("posReadout").textContent =
+        `X: ${displayPose.root.x.toFixed(2)}  Z: ${displayPose.root.z.toFixed(2)}`;
     }
 
     // =========================================================================
