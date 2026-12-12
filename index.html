@@ -746,7 +746,7 @@
       glbLoader.load(objectURL, gltf => {
         URL.revokeObjectURL(objectURL);
         if (loadedGLB) {
-          scene.remove(loadedGLB);
+          worldRoot.remove(loadedGLB);
           if (glbMixer) glbMixer.stopAllAction();
         }
 
@@ -1427,9 +1427,9 @@
     // =========================================================================
     function updateCameraRig() {
       const targetPos = new THREE.Vector3(
-        knight.root.position.x,
+        knight.root.position.x * worldUnitScale,
         (knight.pelvis.position.y + 0.25) * worldUnitScale,
-        knight.root.position.z
+        knight.root.position.z * worldUnitScale
       );
 
       if (state.cameraMode === "orbit") {
