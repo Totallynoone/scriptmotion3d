@@ -14,8 +14,8 @@ Open the repository's `index.html` through a static host. GitHub Pages and Verce
 - Direction-aware backward jump action
 - Ordered action timeline with individual clip blocks and cue-sheet controls
 - 0.20-second pose blending across adjacent clip boundaries (source-implemented; browser verification pending)
-- Per-clip duration editing (select a clip and use its Edit control)
-- Save and load portable `.json` project files, including the source script and edited clip durations
+- Per-clip Clip Settings panel with mobile-friendly sliders for movement distance, turn angle, jump height, and duration
+- Save and load portable `.json` project files (schema v2), including source script, per-clip durations, and custom movement parameters; version-1 projects load with defaults
 - Scrubbing, play/pause, restart, and loop playback
 - Orbit, follow, cinematic side, and close-up camera modes
 - Toggleable scene props
@@ -28,7 +28,7 @@ This is a procedural prototype, not a full AI animation system. The script parse
 ## Next milestones
 
 1. Add transition blending between adjacent action clips.
-2. Improve natural-language parsing, parser feedback, and action parameter controls.
+2. Improve natural-language parsing, parser feedback, and add speed/target parameters.
 3. Add editable keyframes and reusable animation assets.
 4. Add GLB export and more reliable video export.
 5. Add automated tests and a browser-based regression checklist.
@@ -49,3 +49,10 @@ No license has been selected yet. Do not assume the code or any future assets ar
 - Structural edits recalculate contiguous timing and world-space position/yaw from the start of the sequence.
 - The version-1 project JSON schema is unchanged; saved clip order and durations are restored as the authoritative edited timeline.
 - Browser and mobile touch verification remain pending.
+
+
+### v0.5 editable clip parameters
+- Select a timeline clip to open Clip Settings below the track.
+- Walk/Run/Jump/Jump Back distance, Jump/Jump Back height, and Turn Left/Right angle are editable per clip with sliders; all clips expose duration.
+- Project JSON schema v2 persists clip parameters and the loader remains compatible with v1 projects.
+- Browser and mobile runtime verification are still required.
