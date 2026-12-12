@@ -1,147 +1,1238 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" class="dark">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>ScriptMotion 3D — Prototype 0.1</title>
-<style>
-:root{color-scheme:dark;--bg:#0b0d12;--panel:#131722;--panel2:#191f2c;--line:#293143;--text:#edf1f8;--muted:#9aa6ba;--accent:#8b9cff;--green:#7de0bd}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,Segoe UI,sans-serif}
-header{height:62px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--line);background:#0e1119}
-.brand{font-weight:800;letter-spacing:.2px;font-size:16px}.brand span{color:var(--accent)}.tag{font-size:11px;color:var(--green);border:1px solid #315d52;border-radius:20px;padding:4px 8px}
-main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:12px;padding:12px;max-width:1500px;margin:auto}
-.workspace{min-width:0}.viewport{height:min(63vh,620px);min-height:340px;background:radial-gradient(ellipse at 50% 20%,#20283b,#10141e 68%);border:1px solid var(--line);border-radius:12px;overflow:hidden;position:relative}
-#scene{width:100%;height:100%;display:block}.viewlabel{position:absolute;left:14px;top:12px;color:#aeb8ce;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;pointer-events:none}
-.hint{position:absolute;bottom:12px;left:14px;color:#8f9bb0;font-size:11px;pointer-events:none}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
-h2{font-size:13px;margin:0 0 11px;letter-spacing:.4px}p{color:var(--muted);margin:0 0 10px;font-size:12px}
-textarea{width:100%;min-height:120px;resize:vertical;background:#0d111a;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:11px;font:13px/1.5 inherit;outline:none}
-textarea:focus,input:focus{border-color:var(--accent)}
-button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-weight:650;font-size:12px;cursor:pointer}
-button.primary{background:var(--accent);color:#0b1025;border-color:var(--accent)}button:hover{filter:brightness(1.12)}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.side{min-width:0}
-.timeline{padding:13px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-top:12px}
-.timelinehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}.timelinehead strong{font-size:13px}
-input[type=range]{width:100%;accent-color:var(--accent);margin:7px 0}
-.track{display:flex;gap:5px;overflow:auto;padding:7px 0 2px}.clip{flex:0 0 auto;border:1px solid #39445d;background:#20283a;border-radius:6px;padding:6px 9px;font-size:11px;color:#cbd4e7}
-.meta{display:flex;justify-content:space-between;color:var(--muted);font-size:11px}
-.stat{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #222a39;color:var(--muted);font-size:12px}.stat b{color:var(--text);font-weight:650}
-.note{font-size:11px;color:#aab5ca;line-height:1.5}.status{color:var(--green);font-size:11px;min-height:17px;margin-top:8px}
-@media(max-width:850px){main{grid-template-columns:1fr}.viewport{height:48vh;min-height:300px}.side{display:grid;grid-template-columns:1fr 1fr;gap:10px}.side .panel{margin:0}.side .panel:first-child{grid-column:1/-1}}
-@media(max-width:540px){header{padding:0 12px}main{padding:8px;gap:8px}.side{display:block}.side .panel{margin-bottom:8px}.viewport{min-height:280px}.tag{font-size:10px}}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ScriptMotion 3D — Prototype v0.1</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 + OrbitControls via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; height: 100%; background-color: #090b10; color: #e2e8f0; overflow-x: hidden; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    /* Custom thin scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f131a; }
+    ::-webkit-scrollbar-thumb { background: #263042; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b4a66; }
+    /* Custom Range Scrubber */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #ffffff;
+      margin-top: -5px;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+    }
+  </style>
 </head>
-<body>
-<header><div class="brand">SCRIPT<span>MOTION</span> 3D</div><div class="tag">PROTOTYPE 0.1 · LOCAL ENGINE</div></header>
-<main>
-<section class="workspace">
- <div class="viewport"><canvas id="scene" aria-label="Interactive 3D animation preview"></canvas><div class="viewlabel">Scene viewport</div><div class="hint">Drag to orbit · Scroll to zoom</div></div>
- <div class="timeline">
-  <div class="timelinehead"><strong>Animation timeline</strong><span id="timeLabel" class="meta">0.0s / 8.0s</span></div>
-  <input id="scrubber" type="range" min="0" max="8" step=".01" value="0" aria-label="Animation timeline position">
-  <div class="meta"><span>0s</span><span id="durationLabel">8 seconds</span></div>
-  <div id="clips" class="track"></div>
-  <div class="actions"><button id="playBtn" class="primary">▶ Play</button><button id="resetBtn">↺ Reset</button><button id="exportBtn">Export video</button></div>
-  <div id="status" class="status" role="status"></div>
- </div>
-</section>
-<aside class="side">
- <div class="panel">
-  <h2>SCENE SCRIPT</h2>
-  <p>Describe a short sequence. Try the example or write your own.</p>
-  <textarea id="script" aria-label="Scene description">A character walks forward, turns around, jumps, then attacks.</textarea>
-  <div class="actions"><button class="primary" id="generateBtn">Generate animation</button><button id="exampleBtn">Load example</button></div>
-  <div class="status" id="parseStatus">Ready. Supported actions: walk, run, turn, jump, attack, wave, idle.</div>
- </div>
- <div class="panel">
-  <h2>SCENE SETTINGS</h2>
-  <div class="stat"><span>Character</span><b>Procedural mannequin</b></div>
-  <div class="stat"><span>Animation engine</span><b>Keyframe playback</b></div>
-  <div class="stat"><span>Camera</span><b>Orbit controls</b></div>
-  <div class="stat"><span>Output</span><b>WebM video</b></div>
- </div>
- <div class="panel">
-  <h2>WHAT THIS BUILD CAN DO</h2>
-  <p class="note">This prototype converts supported action words into real 3D character movement using procedural keyframes. It is not yet an AI model, a full character animator, or a professional 3D editor. The character is a placeholder mannequin; custom rigged models and richer motion clips come next.</p>
- </div>
-</aside>
-</main>
-<script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js';
-const canvas=document.querySelector('#scene');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x111725);scene.fog=new THREE.Fog(0x111725,13,30);
-const camera=new THREE.PerspectiveCamera(42,canvas.clientWidth/canvas.clientHeight,.1,100);camera.position.set(5,4.2,8);
-scene.add(new THREE.HemisphereLight(0xbacbff,0x30384a,2));
-const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(4,8,5);key.castShadow=true;scene.add(key);
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x222a3b,roughness:.92}));floor.rotation.x=-Math.PI/2;floor.position.y=-.04;floor.receiveShadow=true;scene.add(floor);
-const grid=new THREE.GridHelper(30,30,0x53617d,0x30394d);grid.position.y=-.025;scene.add(grid);
-const mat=(c,rough=.65)=>new THREE.MeshStandardMaterial({color:c,roughness:rough});
-const blue=mat(0x8196ff),dark=mat(0x26304b),skin=mat(0xe2b995),joint=mat(0x475574);
-function capsule(parent,r,len,m,x,y,z){const o=new THREE.Mesh(new THREE.CapsuleGeometry(r,len,4,8),m);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
-const root=new THREE.Group();scene.add(root);
-const hips=new THREE.Group();hips.position.y=1.02;root.add(hips);
-const torso=capsule(hips,.27,.55,blue,0,.38,0);torso.scale.set(1,1.1,.7);
-const head=new THREE.Mesh(new THREE.SphereGeometry(.19,20,16),skin);head.position.set(0,.91,0);head.castShadow=true;hips.add(head);
-const neck=new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,.13,12),skin);neck.position.set(0,.72,0);hips.add(neck);
-const armL=new THREE.Group();armL.position.set(-.34,.62,0);hips.add(armL);
-const armR=new THREE.Group();armR.position.set(.34,.62,0);hips.add(armR);
-function limb(g,side){const upper=capsule(g,.09,.31,blue,0,-.2,0);upper.rotation.z=side*.12;const elbow=new THREE.Mesh(new THREE.SphereGeometry(.095,12,10),joint);elbow.position.y=-.4;g.add(elbow);const lower=capsule(g,.075,.29,blue,0,-.59,0);lower.rotation.z=side*.08;const hand=new THREE.Mesh(new THREE.SphereGeometry(.085,12,10),skin);hand.position.y=-.79;g.add(hand)}
-limb(armL,-1);limb(armR,1);
-const legL=new THREE.Group();legL.position.set(-.15,0,0);hips.add(legL);
-const legR=new THREE.Group();legR.position.set(.15,0,0);hips.add(legR);
-function leg(g){capsule(g,.115,.38,dark,0,-.27,0);const knee=new THREE.Mesh(new THREE.SphereGeometry(.12,12,10),joint);knee.position.y=-.48;g.add(knee);capsule(g,.09,.35,dark,0,-.7,.01);const foot=new THREE.Mesh(new THREE.BoxGeometry(.19,.11,.32),blue);foot.position.set(0,-.91,.09);foot.castShadow=true;g.add(foot)}
-leg(legL);leg(legR);
-const axes=new THREE.AxesHelper(1.1);axes.position.set(-2.8,0,0);scene.add(axes);
-let duration=8,tracks=[],playing=false,startAt=0,offset=0,last=0;
-const scrub=document.querySelector('#scrubber'),timeLabel=document.querySelector('#timeLabel'),clips=document.querySelector('#clips');
-function action(name,from,to,fn){return {name,from,to,fn}}
-function buildActions(text){
- const s=text.toLowerCase().replace(/[.,!?;]+/g,' ').replace(/\s+/g,' ').trim();
- const patterns=[
-  ['run',/\brun(?:s|ning)?\b/g,2.2],['walk',/\bwalk(?:s|ing)?\b/g,2.8],['turn',/\bturn(?:s|ing)?\b|\bturn around\b/g,1.1],
-  ['jump',/\bjump(?:s|ing)?\b/g,1.25],['attack',/\battack(?:s|ing)?\b|\bstrike\b|\bslash\b/g,1.3],
-  ['wave',/\bwave(?:s|ing)?\b/g,1.5],['idle',/\bidle\b|\bwait(?:s|ing)?\b/g,1.5]
- ];
- let found=[];for(const [n,re,d] of patterns){const m=s.match(re);if(m)for(let i=0;i<Math.min(m.length,3);i++)found.push({n,d,pos:s.indexOf(m[i])});}
- found.sort((a,b)=>a.pos-b.pos);
- const seen=[];for(const f of found){if(!seen.length||seen[seen.length-1].n!==f.n)seen.push(f)}
- if(!seen.length)seen.push({n:'idle',d:2,pos:0});
- if(seen.length>8)seen.length=8;
- let t=0;return seen.map(f=>{const a={name:f.n,from:t,to:t+f.d};t+=f.d;return a}).map(a=>({...a,fn:(p)=>pose(a.name,p)})).map(a=>a);
-}
-function pose(name,p){
- const wave=Math.sin(p*Math.PI*2),bounce=Math.sin(p*Math.PI);
- hips.position.set(0,1.02,0);hips.rotation.set(0,0,0);
- armL.rotation.set(0,0,0);armR.rotation.set(0,0,0);legL.rotation.set(0,0,0);legR.rotation.set(0,0,0);
- if(name==='walk'||name==='run'){const speed=name==='run'?2:1;const swing=Math.sin(p*Math.PI*4*speed);legL.rotation.x=swing*.65;legR.rotation.x=-swing*.65;armL.rotation.x=-swing*.55;armR.rotation.x=swing*.55;hips.position.y=1.02+Math.abs(Math.sin(p*Math.PI*4*speed))*(name==='run'?.11:.035);root.position.z=-p*(name==='run'?2.6:1.7)}
- if(name==='turn'){root.rotation.y=p*Math.PI*2}
- if(name==='jump'){hips.position.y=1.02+Math.sin(p*Math.PI)*1.15;legL.rotation.x=-.35*bounce;legR.rotation.x=-.35*bounce;armL.rotation.x=-1.6*bounce;armR.rotation.x=-1.6*bounce}
- if(name==='attack'){armR.rotation.x=-1.9+Math.sin(p*Math.PI)*2.7;armR.rotation.z=-.35;hips.rotation.y=-.18*Math.sin(p*Math.PI)}
- if(name==='wave'){armR.rotation.x=-2.7;armR.rotation.z=-.3+wave*.45}
- if(name==='idle'){hips.position.y=1.02+Math.sin(p*Math.PI*2)*.018}
-}
-function sample(t){root.position.set(0,0,0);root.rotation.set(0,0,0);pose('idle',0);if(!tracks.length)return;let a=tracks[tracks.length-1];for(const q of tracks)if(t>=q.from&&t<=q.to){a=q;break}a.fn(THREE.MathUtils.clamp((t-a.from)/(a.to-a.from),0,1));}
-function setTracks(t){tracks=t;duration=Math.max(1,t.at(-1)?.to||4);scrub.max=duration;document.querySelector('#durationLabel').textContent=duration.toFixed(1)+' seconds';clips.innerHTML='';for(const a of tracks){const e=document.createElement('span');e.className='clip';e.textContent=a.name.toUpperCase()+' · '+a.from.toFixed(1)+'–'+a.to.toFixed(1)+'s';clips.append(e)}scrub.value=0;offset=0;sample(0);updateTime(0)}
-function updateTime(t){scrub.value=t;timeLabel.textContent=t.toFixed(1)+'s / '+duration.toFixed(1)+'s'}
-function generate(){const text=document.querySelector('#script').value;const raw=buildActions(text);let cursor=0;for(const a of raw){const len=a.to-a.from;a.from=cursor;a.to=cursor+len;cursor+=len}setTracks(raw);document.querySelector('#parseStatus').textContent='Generated '+raw.length+' action clips. This is rule-based script parsing.';document.querySelector('#status').textContent='Scene generated. Press Play to preview.';playing=false;document.querySelector('#playBtn').textContent='▶ Play'}
-document.querySelector('#generateBtn').onclick=generate;
-document.querySelector('#exampleBtn').onclick=()=>{document.querySelector('#script').value='A character runs forward, turns around, jumps, then attacks.';generate()};
-document.querySelector('#playBtn').onclick=()=>{if(playing){playing=false;offset=last;document.querySelector('#playBtn').textContent='▶ Play'}else{if(offset>=duration)offset=0;startAt=performance.now();playing=true;document.querySelector('#playBtn').textContent='Ⅱ Pause'}};
-document.querySelector('#resetBtn').onclick=()=>{playing=false;offset=0;last=0;sample(0);updateTime(0);document.querySelector('#playBtn').textContent='▶ Play'};
-scrub.oninput=()=>{playing=false;offset=Number(scrub.value);last=offset;sample(offset);updateTime(offset);document.querySelector('#playBtn').textContent='▶ Play'};
-document.querySelector('#exportBtn').onclick=()=>{if(!window.MediaRecorder){document.querySelector('#status').textContent='Video recording is not supported by this browser.';return}const stream=renderer.domElement.captureStream(30);let rec;try{rec=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9'})}catch{rec=new MediaRecorder(stream)}const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onstop=()=>{const blob=new Blob(chunks,{type:'video/webm'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='scriptmotion-animation.webm';a.click();URL.revokeObjectURL(url);document.querySelector('#status').textContent='Video export finished.'};offset=0;playing=true;startAt=performance.now();rec.start();document.querySelector('#status').textContent='Recording animation…';const stopAt=duration*1000;const poll=()=>{if(!playing||last>=duration){playing=false;rec.stop();document.querySelector('#playBtn').textContent='▶ Play';return}requestAnimationFrame(poll)};requestAnimationFrame(poll);setTimeout(()=>{if(rec.state==='recording'){playing=false;rec.stop()}},stopAt+250)};
-let drag=false,px=0,py=0,theta=.55,phi=1.08,radius=9;
-canvas.addEventListener('pointerdown',e=>{drag=true;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId)});
-canvas.addEventListener('pointerup',()=>drag=false);
-canvas.addEventListener('pointermove',e=>{if(!drag)return;theta-=(e.clientX-px)*.008;phi=THREE.MathUtils.clamp(phi+(e.clientY-py)*.008,.25,1.48);px=e.clientX;py=e.clientY;});
-canvas.addEventListener('wheel',e=>{radius=THREE.MathUtils.clamp(radius+e.deltaY*.008,4,16)},{passive:true});
-function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
-new ResizeObserver(resize).observe(canvas);
-function loop(now){requestAnimationFrame(loop);if(playing){last=Math.min(duration,offset+(now-startAt)/1000);sample(last);updateTime(last);if(last>=duration){playing=false;offset=duration;document.querySelector('#playBtn').textContent='▶ Play'}}const target=new THREE.Vector3(0,1.2,0);camera.position.set(Math.sin(theta)*radius*Math.sin(phi),Math.cos(phi)*radius,Math.cos(theta)*radius*Math.sin(phi));camera.lookAt(target);renderer.render(scene,camera)}
-generate();requestAnimationFrame(loop);
-</script>
+<body class="flex flex-col h-screen bg-[#090b10] text-slate-200 font-sans select-none">
+
+  <!-- TOP STUDIO HEADER -->
+  <header class="flex items-center justify-between px-3 sm:px-5 py-2.5 bg-[#0e1219] border-b border-slate-800/80 shrink-0 z-20">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
+          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.1</span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Toggle Scene Props -->
+      <button id="togglePropsBtn" title="Toggle Ruins & Target Dummy" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700/70 transition">
+        <span id="propsIndicator" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span>Scene Props</span>
+      </button>
+
+      <!-- Export WebM Button -->
+      <button id="exportBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white shadow-md shadow-emerald-500/20 transition active:scale-95">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+        </svg>
+        <span id="exportBtnText">Export WebM</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE: Responsive Split (Viewport Top/Left, Controls Bottom/Right) -->
+  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- 3D VIEWPORT PANEL -->
+    <section class="relative w-full lg:w-[62%] h-[44vh] sm:h-[50vh] lg:h-full bg-[#07090d] border-b lg:border-b-0 lg:border-r border-slate-800/80 shrink-0">
+      <div id="canvasContainer" class="w-full h-full relative"></div>
+
+      <!-- Top-Left Viewport Overlay: Active Action & Coordinates -->
+      <div class="absolute top-3 left-3 flex flex-wrap items-center gap-2 pointer-events-none">
+        <div class="px-2.5 py-1 rounded-lg bg-slate-900/80 backdrop-blur-md border border-slate-700/60 flex items-center gap-2">
+          <span id="activeActionDot" class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+          <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Action:</span>
+          <span id="activeActionBadge" class="text-xs font-semibold text-white">Idle</span>
+        </div>
+        <div class="hidden sm:flex px-2.5 py-1 rounded-lg bg-slate-900/75 backdrop-blur-md border border-slate-800 text-[11px] font-mono text-slate-400">
+          <span id="posReadout">X: 0.00  Z: 0.00</span>
+        </div>
+      </div>
+
+      <!-- Recording Banner (Shown during WebM capture) -->
+      <div id="recordingOverlay" class="hidden absolute top-3 right-3 px-3 py-1.5 rounded-lg bg-rose-600/90 backdrop-blur-md border border-rose-400/50 text-white text-xs font-semibold flex items-center gap-2 shadow-lg">
+        <span class="w-2.5 h-2.5 rounded-full bg-white animate-ping"></span>
+        <span id="recordingText">Recording WebM... 0%</span>
+      </div>
+
+      <!-- Bottom-Center Camera Presets Bar -->
+      <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 p-1 rounded-xl bg-slate-900/85 backdrop-blur-md border border-slate-700/70 shadow-xl max-w-[95vw] overflow-x-auto">
+        <button data-cam="orbit" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap bg-sky-500 text-white shadow">Orbit Free</button>
+        <button data-cam="follow" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800">Follow Cam</button>
+        <button data-cam="side" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800">Cinematic Side</button>
+        <button data-cam="closeup" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800">Close-Up</button>
+      </div>
+    </section>
+
+    <!-- SCRIPT DIRECTOR & TIMELINE PANEL -->
+    <section class="flex-1 flex flex-col bg-[#0c1017] overflow-y-auto">
+
+      <!-- TIMELINE & PLAYBACK SECTION -->
+      <div class="p-3 sm:p-4 border-b border-slate-800/80 bg-[#0e131c]">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <div class="flex items-center gap-1.5">
+            <!-- Restart -->
+            <button id="restartBtn" title="Restart (0.0s)" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 transition active:scale-95">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 3v5h5" />
+              </svg>
+            </button>
+
+            <!-- Play / Pause -->
+            <button id="playPauseBtn" class="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs shadow-md shadow-sky-500/20 transition active:scale-95">
+              <svg id="playIcon" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <svg id="pauseIcon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+              <span id="playPauseLabel">Pause</span>
+            </button>
+
+            <!-- Loop Toggle -->
+            <button id="loopBtn" title="Toggle Loop Playback" class="px-2.5 py-2 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/40 text-xs font-medium transition">
+              Loop: ON
+            </button>
+          </div>
+
+          <!-- Timecode Display -->
+          <div class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-slate-300">
+            <span id="currentTimeLabel" class="text-sky-400 font-semibold">0.0s</span>
+            <span class="text-slate-600"> / </span>
+            <span id="totalTimeLabel">0.0s</span>
+          </div>
+        </div>
+
+        <!-- Visual Action Blocks Track -->
+        <div class="relative w-full h-8 rounded-lg bg-slate-950 border border-slate-800/90 overflow-hidden mb-2 flex" id="timelineBlocksContainer">
+          <!-- Colored action blocks injected dynamically -->
+        </div>
+
+        <!-- Timeline Scrubber Slider -->
+        <div class="relative flex items-center">
+          <input id="timelineScrubber" type="range" min="0" max="10" step="0.01" value="0" class="w-full z-10" />
+        </div>
+      </div>
+
+      <!-- SCRIPT EDITOR & PRESETS -->
+      <div class="p-3 sm:p-4 flex-1 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label for="scriptInput" class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+            </svg>
+            Scene Script Director
+          </label>
+
+          <!-- Preset Chips -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button data-preset="ambush" class="preset-btn px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition">Ruined Ambush</button>
+            <button data-preset="patrol" class="preset-btn px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition">Patrol &amp; Greet</button>
+            <button data-preset="combo" class="preset-btn px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition">Combat Combo</button>
+          </div>
+        </div>
+
+        <textarea id="scriptInput" rows="3" placeholder="Describe character actions... e.g., Soldier walks forward, notices enemy, draws sword and attacks." class="w-full rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/40 p-3 text-xs sm:text-sm text-slate-100 font-mono leading-relaxed resize-none outline-none transition"></textarea>
+
+        <div class="flex items-center justify-between gap-3">
+          <p class="text-[11px] text-slate-400 leading-tight">
+            Keywords: <span class="text-slate-300 font-mono">walk, run, turn left/right, jump, crouch/notice, draw, attack/slash, wave, idle</span>
+          </p>
+          <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+            </svg>
+            <span>Generate Scene</span>
+          </button>
+        </div>
+
+        <!-- Parsed Action Cue Sheet -->
+        <div class="mt-1">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Generated Action Sequence</span>
+            <span id="stepCountBadge" class="text-[11px] font-mono text-slate-500">0 clips</span>
+          </div>
+          <div id="cueListContainer" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
+            <!-- Cue pills populated by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- TOAST NOTIFICATION (Replaces alert()) -->
+  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-xs px-4 py-2.5 rounded-xl bg-slate-900/95 border border-slate-700 text-xs text-slate-100 shadow-2xl backdrop-blur-md transition-all"></div>
+
+  <script>
+    /**
+     * ScriptMotion 3D — Prototype v0.1
+     * Self-contained 3D Script-to-Animation Studio using Three.js r128
+     */
+
+    // =========================================================================
+    // 1. PRESETS & ACTION DEFINITIONS
+    // =========================================================================
+    const SCRIPT_PRESETS = {
+      ambush: "A soldier walks forward into the ruins, notices an enemy ahead, crouches cautiously, draws his sword and attacks with a heavy slash, then jumps back.",
+      patrol: "Knight walks forward, turns left, walks forward, waves friendly, turns right, and stands idle.",
+      combo: "Soldier runs forward, jumps high, lands and slashes with sword, turns right, attacks again, and waves victory."
+    };
+
+    const ACTION_META = {
+      idle:      { label: "Idle",       duration: 1.4, color: "#64748b", badge: "bg-slate-600/30 text-slate-300 border-slate-500/40" },
+      walk:      { label: "Walk",       duration: 1.8, color: "#38bdf8", badge: "bg-sky-500/20 text-sky-300 border-sky-500/40" },
+      run:       { label: "Run",        duration: 1.4, color: "#6366f1", badge: "bg-indigo-500/20 text-indigo-300 border-indigo-500/40" },
+      turnLeft:  { label: "Turn Left",  duration: 0.9, color: "#a855f7", badge: "bg-purple-500/20 text-purple-300 border-purple-500/40" },
+      turnRight: { label: "Turn Right", duration: 0.9, color: "#c084fc", badge: "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40" },
+      jump:      { label: "Jump",       duration: 1.1, color: "#10b981", badge: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" },
+      crouch:    { label: "Notice/Crouch", duration: 1.2, color: "#f59e0b", badge: "bg-amber-500/20 text-amber-300 border-amber-500/40" },
+      draw:      { label: "Draw Sword", duration: 0.9, color: "#fb923c", badge: "bg-orange-500/20 text-orange-300 border-orange-500/40" },
+      attack:    { label: "Slash Attack", duration: 1.2, color: "#f43f5e", badge: "bg-rose-500/20 text-rose-300 border-rose-500/40" },
+      wave:      { label: "Wave",       duration: 1.4, color: "#14b8a6", badge: "bg-teal-500/20 text-teal-300 border-teal-500/40" }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      timeline: [],        // Array of { type, label, startTime, duration, endTime, startPos, endPos, startYaw, endYaw, swordDrawnAfter }
+      totalDuration: 0,
+      currentTime: 0,
+      isPlaying: true,
+      loop: true,
+      cameraMode: "orbit", // 'orbit' | 'follow' | 'side' | 'closeup'
+      showProps: true,
+      isRecording: false
+    };
+
+    // =========================================================================
+    // 3. THREE.JS SCENE, LIGHTING & ENVIRONMENT SETUP
+    // =========================================================================
+    const container = document.getElementById("canvasContainer");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x080b11);
+    scene.fog = new THREE.FogExp2(0x080b11, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / Math.max(container.clientHeight, 1), 0.1, 100);
+    camera.position.set(4.5, 3.2, 5.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.target.set(0, 1.1, 0);
+    controls.minDistance = 1.8;
+    controls.maxDistance = 22;
+    controls.maxPolarAngle = Math.PI / 2 - 0.03;
+
+    // Studio Lighting: Warm Key Light + Cool Rim Light + Hemisphere Fill
+    const hemiLight = new THREE.HemisphereLight(0x94a3b8, 0x1e293b, 0.65);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffedd5, 1.35);
+    keyLight.position.set(6, 10, 6);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 1024;
+    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 28;
+    const d = 9;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    rimLight.position.set(-6, 5, -6);
+    scene.add(rimLight);
+
+    // Studio Floor & Grid
+    const floorGeo = new THREE.PlaneGeometry(50, 50);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x0d121b,
+      roughness: 0.85,
+      metalness: 0.15
+    });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    const gridHelper = new THREE.GridHelper(32, 32, 0x263449, 0x151d2b);
+    gridHelper.position.y = 0.002;
+    scene.add(gridHelper);
+
+    // =========================================================================
+    // 4. SCENE PROPS (RUINED PILLARS & ENEMY TARGET DUMMY)
+    // =========================================================================
+    const propsGroup = new THREE.Group();
+    scene.add(propsGroup);
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9, metalness: 0.05 });
+    const stoneDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 });
+
+    function createRuinedPillar(x, z, height, tiltZ = 0) {
+      const pillar = new THREE.Group();
+      pillar.position.set(x, 0, z);
+      pillar.rotation.z = tiltZ;
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.35, 0.95), stoneDarkMat);
+      base.position.y = 0.175;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      pillar.add(base);
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, height, 8), stoneMat);
+      shaft.position.y = 0.35 + height / 2;
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+      pillar.add(shaft);
+
+      // Broken top block
+      const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), stoneMat);
+      cap.position.set(0.05, 0.35 + height + 0.1, 0);
+      cap.scale.set(1, 0.6, 1);
+      cap.castShadow = true;
+      pillar.add(cap);
+
+      propsGroup.add(pillar);
+    }
+
+    createRuinedPillar(-2.6, 2.2, 2.4, 0.04);
+    createRuinedPillar(2.8, 2.6, 1.7, -0.06);
+    createRuinedPillar(-3.1, -1.8, 2.9, 0.02);
+    createRuinedPillar(3.2, -2.2, 1.3, 0.08);
+
+    // Enemy Target Dummy positioned ahead on Z-axis
+    const dummyGroup = new THREE.Group();
+    dummyGroup.position.set(0, 0, 3.6);
+    propsGroup.add(dummyGroup);
+
+    const dummyStand = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.15, 16), stoneDarkMat);
+    dummyStand.position.y = 0.075;
+    dummyStand.receiveShadow = true;
+    dummyGroup.add(dummyStand);
+
+    const dummyPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.7, 10), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }));
+    dummyPost.position.y = 0.85;
+    dummyPost.castShadow = true;
+    dummyGroup.add(dummyPost);
+
+    const dummyBodyMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55, metalness: 0.2 });
+    const dummyTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.75, 12), dummyBodyMat);
+    dummyTorso.position.y = 1.15;
+    dummyTorso.castShadow = true;
+    dummyGroup.add(dummyTorso);
+
+    const dummyArms = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.12), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+    dummyArms.position.y = 1.35;
+    dummyArms.castShadow = true;
+    dummyGroup.add(dummyArms);
+
+    const dummyHead = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 14), dummyBodyMat);
+    dummyHead.position.y = 1.72;
+    dummyHead.castShadow = true;
+    dummyGroup.add(dummyHead);
+
+    // =========================================================================
+    // 5. ARTICULATED PROCEDURAL 3D CHARACTER (KNIGHT / SOLDIER)
+    // =========================================================================
+    function buildKnightCharacter() {
+      const armorMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.75 });
+      const darkArmorMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.6 });
+      const tunicMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.7, metalness: 0.1 });
+      const visorMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8, roughness: 0.2 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.3, metalness: 0.85 });
+      const bladeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.18, metalness: 0.92 });
+
+      const root = new THREE.Group();
+
+      // Pelvis (Root pivot for body height & bounce)
+      const pelvis = new THREE.Group();
+      pelvis.position.y = 0.95;
+      root.add(pelvis);
+
+      const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.26), darkArmorMat);
+      pelvisMesh.castShadow = true;
+      pelvis.add(pelvisMesh);
+
+      // Scabbard on Left Hip
+      const scabbard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.1), darkArmorMat);
+      scabbard.position.set(0.25, -0.18, -0.05);
+      scabbard.rotation.x = 0.35;
+      scabbard.castShadow = true;
+      pelvis.add(scabbard);
+
+      // Torso (Pivots at waist)
+      const torso = new THREE.Group();
+      torso.position.y = 0.12;
+      pelvis.add(torso);
+
+      const chestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.56, 0.3), armorMat);
+      chestMesh.position.y = 0.28;
+      chestMesh.castShadow = true;
+      torso.add(chestMesh);
+
+      const tabardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.54, 0.32), tunicMat);
+      tabardMesh.position.y = 0.27;
+      tabardMesh.castShadow = true;
+      torso.add(tabardMesh);
+
+      // Head & Helmet
+      const head = new THREE.Group();
+      head.position.y = 0.62;
+      torso.add(head);
+
+      const helmetMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.34), armorMat);
+      helmetMesh.position.y = 0.17;
+      helmetMesh.castShadow = true;
+      head.add(helmetMesh);
+
+      const visorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.04), visorMat);
+      visorMesh.position.set(0, 0.19, 0.17);
+      head.add(visorMesh);
+
+      const crestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.36), tunicMat);
+      crestMesh.position.set(0, 0.37, -0.02);
+      crestMesh.castShadow = true;
+      head.add(crestMesh);
+
+      // Helper to create articulated limbs
+      function createArm(isLeft) {
+        const sign = isLeft ? 1 : -1;
+        const shoulder = new THREE.Group();
+        shoulder.position.set(sign * 0.34, 0.5, 0);
+        torso.add(shoulder);
+
+        const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), armorMat);
+        pauldron.castShadow = true;
+        shoulder.add(pauldron);
+
+        const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.32, 10), darkArmorMat);
+        upperArm.position.y = -0.16;
+        upperArm.castShadow = true;
+        shoulder.add(upperArm);
+
+        const elbow = new THREE.Group();
+        elbow.position.y = -0.32;
+        shoulder.add(elbow);
+
+        const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.3, 10), armorMat);
+        forearm.position.y = -0.15;
+        forearm.castShadow = true;
+        elbow.add(forearm);
+
+        const hand = new THREE.Group();
+        hand.position.y = -0.31;
+        elbow.add(hand);
+
+        const fist = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), darkArmorMat);
+        fist.castShadow = true;
+        hand.add(fist);
+
+        return { shoulder, elbow, hand };
+      }
+
+      const leftArm = createArm(true);
+      const rightArm = createArm(false);
+
+      // Sword attached to Right Hand
+      const sword = new THREE.Group();
+      sword.position.set(0, -0.02, 0.05);
+      sword.rotation.x = Math.PI / 2;
+      rightArm.hand.add(sword);
+
+      const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 8), darkArmorMat);
+      sword.add(hilt);
+
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.06), goldMat);
+      guard.position.y = 0.11;
+      sword.add(guard);
+
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.88, 0.018), bladeMat);
+      blade.position.y = 0.56;
+      blade.castShadow = true;
+      sword.add(blade);
+
+      function createLeg(isLeft) {
+        const sign = isLeft ? 1 : -1;
+        const hip = new THREE.Group();
+        hip.position.set(sign * 0.13, -0.08, 0);
+        pelvis.add(hip);
+
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.085, 0.42, 10), darkArmorMat);
+        thigh.position.y = -0.21;
+        thigh.castShadow = true;
+        hip.add(thigh);
+
+        const knee = new THREE.Group();
+        knee.position.y = -0.42;
+        hip.add(knee);
+
+        const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.42, 10), armorMat);
+        shin.position.y = -0.21;
+        shin.castShadow = true;
+        knee.add(shin);
+
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.24), darkArmorMat);
+        boot.position.set(0, -0.41, 0.04);
+        boot.castShadow = true;
+        knee.add(boot);
+
+        return { hip, knee };
+      }
+
+      const leftLeg = createLeg(true);
+      const rightLeg = createLeg(false);
+
+      return {
+        root,
+        pelvis,
+        torso,
+        head,
+        leftArm,
+        rightArm,
+        leftLeg,
+        rightLeg,
+        sword
+      };
+    }
+
+    const knight = buildKnightCharacter();
+    scene.add(knight.root);
+
+    // =========================================================================
+    // 6. DETERMINISTIC SCRIPT-TO-ACTION PARSER
+    // =========================================================================
+    function parseScriptToActions(rawText) {
+      const cleaned = (rawText || "").toLowerCase().trim();
+      if (!cleaned) return ["idle"];
+
+      // Split into clauses by punctuation or conjunctions ("and", "then", ",", ".", ";")
+      const clauses = cleaned
+        .split(/[,.;!?]+|\bthen\b|\band\b|\bafter that\b|\bnext\b/g)
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const actions = [];
+
+      for (const clause of clauses) {
+        if (/\b(run|runs|running|sprint|sprints|charge|charges|dash)\b/.test(clause)) {
+          actions.push("run");
+        } else if (/\b(walk|walks|walking|step|steps|march|marches|approach|approaches|move|moves|advance)\b/.test(clause)) {
+          actions.push("walk");
+        } else if (/\bturn(s|ed|ing)?\s+left\b|\bleft\b/.test(clause)) {
+          actions.push("turnLeft");
+        } else if (/\bturn(s|ed|ing)?\s+right\b|\bright\b/.test(clause)) {
+          actions.push("turnRight");
+        } else if (/\b(jump|jumps|jumping|leap|leaps|hop|hops)\b/.test(clause)) {
+          actions.push("jump");
+        } else if (/\b(notice|notices|spot|spots|crouch|crouches|crouching|duck|sneak|sneaks|alert)\b/.test(clause)) {
+          actions.push("crouch");
+        } else if (/\b(draw|draws|drawing|unsheathe|unsheathes|equip|equips|pull)\b/.test(clause)) {
+          actions.push("draw");
+        } else if (/\b(attack|attacks|attacking|slash|slashes|slashing|strike|strikes|swing|swings|hit|hits|fight)\b/.test(clause)) {
+          actions.push("attack");
+        } else if (/\b(wave|waves|waving|greet|greets|salute|salutes|hello|hi)\b/.test(clause)) {
+          actions.push("wave");
+        } else if (/\b(idle|wait|waits|stand|stands|stop|stops|pause|look|looks)\b/.test(clause)) {
+          actions.push("idle");
+        }
+      }
+
+      return actions.length > 0 ? actions : ["idle"];
+    }
+
+    function buildTimelineFromScript(scriptText) {
+      const actionTypes = parseScriptToActions(scriptText);
+      const segments = [];
+
+      let t = 0;
+      let posX = 0;
+      let posZ = -1.2; // Start slightly back so walking forward approaches the dummy cleanly
+      let yaw = 0;     // Facing +Z toward the dummy
+      let swordDrawn = false;
+
+      for (const type of actionTypes) {
+        const meta = ACTION_META[type] || ACTION_META.idle;
+        const duration = meta.duration;
+        const startPos = { x: posX, z: posZ };
+        const startYaw = yaw;
+        let endPos = { x: posX, z: posZ };
+        let endYaw = yaw;
+        const swordDrawnBefore = swordDrawn;
+
+        if (type === "walk") {
+          const dist = 1.45;
+          endPos = {
+            x: posX + Math.sin(yaw) * dist,
+            z: posZ + Math.cos(yaw) * dist
+          };
+        } else if (type === "run") {
+          const dist = 2.4;
+          endPos = {
+            x: posX + Math.sin(yaw) * dist,
+            z: posZ + Math.cos(yaw) * dist
+          };
+        } else if (type === "turnLeft") {
+          endYaw = yaw + Math.PI / 2;
+        } else if (type === "turnRight") {
+          endYaw = yaw - Math.PI / 2;
+        } else if (type === "jump") {
+          const dist = 0.85;
+          endPos = {
+            x: posX + Math.sin(yaw) * dist,
+            z: posZ + Math.cos(yaw) * dist
+          };
+        } else if (type === "draw") {
+          swordDrawn = true;
+        } else if (type === "attack") {
+          swordDrawn = true;
+        }
+
+        // Clamp arena bounds so character stays on stage
+        endPos.x = Math.max(-6, Math.min(6, endPos.x));
+        endPos.z = Math.max(-6, Math.min(6, endPos.z));
+
+        segments.push({
+          type,
+          label: meta.label,
+          color: meta.color,
+          badge: meta.badge,
+          startTime: t,
+          duration,
+          endTime: t + duration,
+          startPos,
+          endPos,
+          startYaw,
+          endYaw,
+          swordDrawnBefore,
+          swordDrawnAfter: swordDrawn
+        });
+
+        t += duration;
+        posX = endPos.x;
+        posZ = endPos.z;
+        yaw = endYaw;
+      }
+
+      state.timeline = segments;
+      state.totalDuration = Math.max(t, 0.1);
+      state.currentTime = 0;
+
+      renderTimelineUI();
+      evaluatePoseAtTime(0);
+    }
+
+    // =========================================================================
+    // 7. PROCEDURAL KEYFRAME POSE EVALUATOR
+    // =========================================================================
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function evaluatePoseAtTime(time) {
+      if (!state.timeline.length) return;
+
+      const clampedTime = Math.max(0, Math.min(time, state.totalDuration));
+      let seg = state.timeline[state.timeline.length - 1];
+      for (let i = 0; i < state.timeline.length; i++) {
+        if (clampedTime >= state.timeline[i].startTime && clampedTime <= state.timeline[i].endTime) {
+          seg = state.timeline[i];
+          break;
+        }
+      }
+
+      const localTime = clampedTime - seg.startTime;
+      const p = Math.max(0, Math.min(1, localTime / seg.duration)); // normalized progress 0..1
+      const smoothP = smoothstep(0, 1, p);
+
+      // Root Transform (World Position & Yaw)
+      const worldX = seg.startPos.x + (seg.endPos.x - seg.startPos.x) * smoothP;
+      const worldZ = seg.startPos.z + (seg.endPos.z - seg.startPos.z) * smoothP;
+      const worldYaw = seg.startYaw + (seg.endYaw - seg.startYaw) * smoothP;
+
+      knight.root.position.set(worldX, 0, worldZ);
+      knight.root.rotation.y = worldYaw;
+
+      // Reset default neutral stance
+      let pelvisY = 0.95 + Math.sin(clampedTime * 3.0) * 0.015;
+      let torsoPitch = 0.03;
+      let torsoYaw = 0;
+      let torsoRoll = 0;
+      let headPitch = 0;
+      let headYaw = Math.sin(clampedTime * 1.4) * 0.08;
+
+      let lShoulderX = 0.08, lShoulderZ = 0.14, lElbowX = -0.22;
+      let rShoulderX = 0.08, rShoulderZ = -0.14, rElbowX = -0.22;
+
+      let lHipX = 0, lKneeX = 0;
+      let rHipX = 0, rKneeX = 0;
+
+      // Sword visibility / sheath state
+      let isSwordDrawn = seg.swordDrawnBefore;
+      if (seg.type === "draw") {
+        isSwordDrawn = p > 0.35;
+      } else if (seg.type === "attack") {
+        isSwordDrawn = true;
+      }
+
+      // Reset dummy hit reaction
+      dummyGroup.rotation.x = 0;
+      dummyGroup.rotation.z = 0;
+      dummyBodyMat.emissive.setHex(0x000000);
+
+      // Apply Action-Specific Articulation
+      if (seg.type === "walk") {
+        const cycle = p * Math.PI * 4;
+        const swing = Math.sin(cycle);
+        pelvisY = 0.95 + Math.abs(Math.cos(cycle)) * 0.035;
+        torsoPitch = 0.08;
+        torsoYaw = -swing * 0.1;
+
+        lHipX = swing * 0.58;
+        rHipX = -swing * 0.58;
+        lKneeX = Math.max(0, -swing) * 0.65;
+        rKneeX = Math.max(0, swing) * 0.65;
+
+        lShoulderX = -swing * 0.45;
+        rShoulderX = isSwordDrawn ? -0.35 + swing * 0.15 : swing * 0.45;
+        rElbowX = isSwordDrawn ? -0.65 : -0.25;
+      } else if (seg.type === "run") {
+        const cycle = p * Math.PI * 6;
+        const swing = Math.sin(cycle);
+        pelvisY = 0.92 + Math.abs(Math.cos(cycle)) * 0.07;
+        torsoPitch = 0.22;
+        torsoYaw = -swing * 0.16;
+
+        lHipX = swing * 0.92;
+        rHipX = -swing * 0.92;
+        lKneeX = Math.max(0, -swing) * 1.15 + 0.15;
+        rKneeX = Math.max(0, swing) * 1.15 + 0.15;
+
+        lShoulderX = -swing * 0.8;
+        lElbowX = -0.85;
+        rShoulderX = isSwordDrawn ? -0.5 + swing * 0.25 : swing * 0.8;
+        rElbowX = -0.85;
+      } else if (seg.type === "turnLeft" || seg.type === "turnRight") {
+        const stepWave = Math.sin(p * Math.PI * 2);
+        pelvisY = 0.95 + Math.abs(stepWave) * 0.025;
+        headYaw = (seg.type === "turnLeft" ? 1 : -1) * Math.sin(p * Math.PI) * 0.35;
+        lHipX = stepWave * 0.28;
+        rHipX = -stepWave * 0.28;
+        lKneeX = Math.max(0, -stepWave) * 0.35;
+        rKneeX = Math.max(0, stepWave) * 0.35;
+      } else if (seg.type === "jump") {
+        // Parabolic arc
+        const jumpHeight = Math.sin(p * Math.PI) * 1.15;
+        const crouchPrep = p < 0.18 ? Math.sin((p / 0.18) * Math.PI) * 0.16 : 0;
+        pelvisY = 0.95 + jumpHeight - crouchPrep;
+        torsoPitch = 0.15 - Math.sin(p * Math.PI) * 0.1;
+
+        const airTuck = Math.sin(p * Math.PI);
+        lHipX = -airTuck * 0.65;
+        rHipX = -airTuck * 0.45;
+        lKneeX = airTuck * 1.1 + crouchPrep * 3;
+        rKneeX = airTuck * 0.9 + crouchPrep * 3;
+
+        lShoulderX = -airTuck * 1.4;
+        rShoulderX = -airTuck * 1.4;
+      } else if (seg.type === "crouch") {
+        const duck = Math.sin(p * Math.PI);
+        pelvisY = 0.95 - duck * 0.28;
+        torsoPitch = 0.28 * duck;
+        headPitch = -0.22 * duck;
+        headYaw = Math.sin(p * Math.PI * 2) * 0.32;
+        lHipX = -0.55 * duck;
+        rHipX = -0.55 * duck;
+        lKneeX = 1.05 * duck;
+        rKneeX = 1.05 * duck;
+        lShoulderX = -0.35 * duck;
+        rShoulderX = -0.35 * duck;
+      } else if (seg.type === "draw") {
+        const reach = Math.sin(p * Math.PI);
+        torsoYaw = -reach * 0.35;
+        rShoulderX = -reach * 1.35;
+        rShoulderZ = reach * 0.45;
+        rElbowX = -0.4 - reach * 0.9;
+      } else if (seg.type === "attack") {
+        // Wind-up (0..0.35), Slash (0.35..0.65), Follow-through (0.65..1)
+        if (p < 0.35) {
+          const w = p / 0.35;
+          torsoYaw = -0.45 * w;
+          torsoPitch = -0.1 * w;
+          rShoulderX = -2.3 * w;
+          rShoulderZ = -0.25 * w;
+          rElbowX = -0.45 * w;
+          lShoulderX = 0.3 * w;
+        } else if (p < 0.68) {
+          const s = (p - 0.35) / 0.33;
+          const easeSlash = smoothstep(0, 1, s);
+          torsoYaw = -0.45 + 1.05 * easeSlash;
+          torsoPitch = -0.1 + 0.32 * easeSlash;
+          rShoulderX = -2.3 + 2.1 * easeSlash;
+          rShoulderZ = -0.25 + 0.4 * easeSlash;
+          rElbowX = -0.45 + 0.25 * easeSlash;
+          lHipX = -0.25 * easeSlash;
+          rHipX = 0.22 * easeSlash;
+        } else {
+          const rec = (p - 0.68) / 0.32;
+          torsoYaw = 0.6 * (1 - rec);
+          torsoPitch = 0.22 * (1 - rec);
+          rShoulderX = -0.2 - 0.3 * rec;
+          rElbowX = -0.2 - 0.35 * rec;
+        }
+
+        // Trigger target dummy impact flash if knight is close enough to dummy
+        const distToDummy = Math.hypot(worldX - dummyGroup.position.x, worldZ - dummyGroup.position.z);
+        if (state.showProps && distToDummy < 2.3 && p > 0.48 && p < 0.85) {
+          const hitWave = Math.sin(((p - 0.48) / 0.37) * Math.PI);
+          dummyGroup.rotation.x = hitWave * 0.32;
+          dummyBodyMat.emissive.setHex(0x991b1b);
+        }
+      } else if (seg.type === "wave") {
+        const raise = Math.min(1, p * 4) * Math.min(1, (1 - p) * 4);
+        const waveOsc = Math.sin(p * Math.PI * 6) * 0.38;
+        rShoulderX = -2.55 * raise;
+        rShoulderZ = (-0.35 + waveOsc) * raise;
+        rElbowX = -0.45 * raise;
+        torsoRoll = 0.06 * raise;
+        headYaw = 0.12 * raise;
+      } else if (isSwordDrawn) {
+        // Combat Idle Stance
+        rShoulderX = -0.48;
+        rElbowX = -0.68;
+        lShoulderX = -0.22;
+        lElbowX = -0.42;
+      }
+
+      // Apply Joint Rotations
+      knight.pelvis.position.y = pelvisY;
+      knight.torso.rotation.set(torsoPitch, torsoYaw, torsoRoll);
+      knight.head.rotation.set(headPitch, headYaw, 0);
+
+      knight.leftArm.shoulder.rotation.set(lShoulderX, 0, lShoulderZ);
+      knight.leftArm.elbow.rotation.set(lElbowX, 0, 0);
+
+      knight.rightArm.shoulder.rotation.set(rShoulderX, 0, rShoulderZ);
+      knight.rightArm.elbow.rotation.set(rElbowX, 0, 0);
+
+      knight.leftLeg.hip.rotation.set(lHipX, 0, 0);
+      knight.leftLeg.knee.rotation.set(lKneeX, 0, 0);
+
+      knight.rightLeg.hip.rotation.set(rHipX, 0, 0);
+      knight.rightLeg.knee.rotation.set(rKneeX, 0, 0);
+
+      // Sword visibility in hand vs scabbard
+      knight.sword.visible = isSwordDrawn;
+
+      // Update HUD Readouts
+      document.getElementById("activeActionBadge").textContent = seg.label;
+      document.getElementById("activeActionDot").style.backgroundColor = seg.color;
+      document.getElementById("posReadout").textContent = `X: ${worldX.toFixed(2)}  Z: ${worldZ.toFixed(2)}`;
+    }
+
+    // =========================================================================
+    // 8. CAMERA PRESET CONTROLLER
+    // =========================================================================
+    function updateCameraRig() {
+      const targetPos = new THREE.Vector3(
+        knight.root.position.x,
+        knight.pelvis.position.y + 0.25,
+        knight.root.position.z
+      );
+
+      if (state.cameraMode === "orbit") {
+        controls.enabled = true;
+        controls.update();
+        return;
+      }
+
+      controls.enabled = false;
+      const desiredCamPos = new THREE.Vector3();
+
+      if (state.cameraMode === "follow") {
+        const yaw = knight.root.rotation.y;
+        desiredCamPos.set(
+          targetPos.x - Math.sin(yaw) * 3.8,
+          targetPos.y + 1.4,
+          targetPos.z - Math.cos(yaw) * 3.8
+        );
+      } else if (state.cameraMode === "side") {
+        desiredCamPos.set(targetPos.x + 4.4, 1.85, targetPos.z + 0.4);
+      } else if (state.cameraMode === "closeup") {
+        const yaw = knight.root.rotation.y;
+        desiredCamPos.set(
+          targetPos.x + Math.sin(yaw) * 1.9 + 0.65,
+          targetPos.y + 0.35,
+          targetPos.z + Math.cos(yaw) * 1.9
+        );
+      }
+
+      camera.position.lerp(desiredCamPos, 0.12);
+      camera.lookAt(targetPos);
+    }
+
+    // =========================================================================
+    // 9. UI RENDERING & INTERACTIONS
+    // =========================================================================
+    const timelineBlocksContainer = document.getElementById("timelineBlocksContainer");
+    const timelineScrubber = document.getElementById("timelineScrubber");
+    const currentTimeLabel = document.getElementById("currentTimeLabel");
+    const totalTimeLabel = document.getElementById("totalTimeLabel");
+    const cueListContainer = document.getElementById("cueListContainer");
+    const stepCountBadge = document.getElementById("stepCountBadge");
+
+    function renderTimelineUI() {
+      timelineBlocksContainer.innerHTML = "";
+      cueListContainer.innerHTML = "";
+
+      timelineScrubber.max = state.totalDuration.toFixed(2);
+      totalTimeLabel.textContent = `${state.totalDuration.toFixed(1)}s`;
+      stepCountBadge.textContent = `${state.timeline.length} clip${state.timeline.length === 1 ? "" : "s"}`;
+
+      state.timeline.forEach((seg, idx) => {
+        const widthPct = (seg.duration / state.totalDuration) * 100;
+
+        // Visual Track Block
+        const block = document.createElement("button");
+        block.type = "button";
+        block.style.width = `${widthPct}%`;
+        block.style.backgroundColor = seg.color + "33";
+        block.style.borderRight = "1px solid rgba(15, 23, 42, 0.85)";
+        block.className = "h-full flex items-center justify-center px-1 text-[10px] font-semibold text-white truncate hover:brightness-125 transition";
+        block.title = `${seg.label} (${seg.startTime.toFixed(1)}s - ${seg.endTime.toFixed(1)}s)`;
+        block.textContent = seg.label;
+        block.addEventListener("click", () => {
+          state.currentTime = seg.startTime + 0.01;
+          syncScrubberUI();
+          evaluatePoseAtTime(state.currentTime);
+        });
+        timelineBlocksContainer.appendChild(block);
+
+        // Cue Sheet Pill
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = `px-2.5 py-1 rounded-lg text-[11px] font-medium border flex items-center gap-1.5 transition hover:brightness-110 ${seg.badge}`;
+        pill.innerHTML = `<span class="font-mono opacity-75">${idx + 1}.</span><span>${seg.label}</span><span class="font-mono text-[10px] opacity-75">${seg.duration.toFixed(1)}s</span>`;
+        pill.addEventListener("click", () => {
+          state.currentTime = seg.startTime + 0.01;
+          syncScrubberUI();
+          evaluatePoseAtTime(state.currentTime);
+        });
+        cueListContainer.appendChild(pill);
+      });
+
+      syncScrubberUI();
+    }
+
+    function syncScrubberUI() {
+      timelineScrubber.value = state.currentTime.toFixed(2);
+      currentTimeLabel.textContent = `${state.currentTime.toFixed(1)}s`;
+    }
+
+    function updatePlayPauseUI() {
+      const playIcon = document.getElementById("playIcon");
+      const pauseIcon = document.getElementById("pauseIcon");
+      const label = document.getElementById("playPauseLabel");
+      if (state.isPlaying) {
+        playIcon.classList.add("hidden");
+        pauseIcon.classList.remove("hidden");
+        label.textContent = "Pause";
+      } else {
+        playIcon.classList.remove("hidden");
+        pauseIcon.classList.add("hidden");
+        label.textContent = "Play";
+      }
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById("toastBanner");
+      toast.textContent = message;
+      toast.classList.remove("hidden");
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add("hidden");
+      }, 3600);
+    }
+
+    // Event Listeners: Playback & Timeline
+    document.getElementById("playPauseBtn").addEventListener("click", () => {
+      if (state.isRecording) return;
+      if (!state.isPlaying && state.currentTime >= state.totalDuration - 0.02) {
+        state.currentTime = 0;
+      }
+      state.isPlaying = !state.isPlaying;
+      updatePlayPauseUI();
+    });
+
+    document.getElementById("restartBtn").addEventListener("click", () => {
+      if (state.isRecording) return;
+      state.currentTime = 0;
+      state.isPlaying = true;
+      updatePlayPauseUI();
+      syncScrubberUI();
+      evaluatePoseAtTime(0);
+    });
+
+    document.getElementById("loopBtn").addEventListener("click", (e) => {
+      state.loop = !state.loop;
+      e.currentTarget.textContent = `Loop: ${state.loop ? "ON" : "OFF"}`;
+      e.currentTarget.className = state.loop
+        ? "px-2.5 py-2 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/40 text-xs font-medium transition"
+        : "px-2.5 py-2 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 text-xs font-medium transition";
+    });
+
+    timelineScrubber.addEventListener("input", (e) => {
+      if (state.isRecording) return;
+      state.isPlaying = false;
+      updatePlayPauseUI();
+      state.currentTime = parseFloat(e.target.value) || 0;
+      currentTimeLabel.textContent = `${state.currentTime.toFixed(1)}s`;
+      evaluatePoseAtTime(state.currentTime);
+    });
+
+    // Event Listeners: Script Presets & Generate
+    const scriptInput = document.getElementById("scriptInput");
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-preset");
+        if (SCRIPT_PRESETS[key]) {
+          scriptInput.value = SCRIPT_PRESETS[key];
+          buildTimelineFromScript(scriptInput.value);
+          state.isPlaying = true;
+          updatePlayPauseUI();
+          showToast(`Loaded "${btn.textContent}" preset`);
+        }
+      });
+    });
+
+    document.getElementById("generateBtn").addEventListener("click", () => {
+      if (state.isRecording) return;
+      buildTimelineFromScript(scriptInput.value);
+      state.isPlaying = true;
+      updatePlayPauseUI();
+      showToast(`Generated ${state.timeline.length} animated action clips`);
+    });
+
+    // Event Listeners: Camera Presets
+    document.querySelectorAll(".cam-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.cameraMode = btn.getAttribute("data-cam");
+        document.querySelectorAll(".cam-btn").forEach(b => {
+          b.className = "cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800";
+        });
+        btn.className = "cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap bg-sky-500 text-white shadow";
+      });
+    });
+
+    // Event Listeners: Toggle Props
+    document.getElementById("togglePropsBtn").addEventListener("click", () => {
+      state.showProps = !state.showProps;
+      propsGroup.visible = state.showProps;
+      const indicator = document.getElementById("propsIndicator");
+      indicator.className = state.showProps ? "w-2 h-2 rounded-full bg-emerald-400" : "w-2 h-2 rounded-full bg-slate-500";
+    });
+
+    // =========================================================================
+    // 10. WEBM VIDEO EXPORT (canvas.captureStream + MediaRecorder)
+    // =========================================================================
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      if (state.isRecording) return;
+
+      const canvas = renderer.domElement;
+      if (!canvas.captureStream || typeof MediaRecorder === "undefined") {
+        showToast("WebM export is not supported in this browser.");
+        return;
+      }
+
+      try {
+        const stream = canvas.captureStream(30);
+        const mimeTypes = [
+          "video/webm;codecs=vp9",
+          "video/webm;codecs=vp8",
+          "video/webm"
+        ];
+        const selectedMime = mimeTypes.find(type => MediaRecorder.isTypeSupported(type)) || "";
+        const recorder = selectedMime ? new MediaRecorder(stream, { mimeType: selectedMime }) : new MediaRecorder(stream);
+
+        const chunks = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+
+        recorder.onstop = () => {
+          const blob = new Blob(chunks, { type: "video/webm" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `scriptmotion-3d-${Date.now()}.webm`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+
+          state.isRecording = false;
+          document.getElementById("recordingOverlay").classList.add("hidden");
+          document.getElementById("exportBtnText").textContent = "Export WebM";
+          showToast("WebM video downloaded!");
+        };
+
+        // Start playback from 0.0s for a clean full take
+        state.isRecording = true;
+        state.currentTime = 0;
+        state.isPlaying = true;
+        updatePlayPauseUI();
+        evaluatePoseAtTime(0);
+
+        document.getElementById("recordingOverlay").classList.remove("hidden");
+        document.getElementById("exportBtnText").textContent = "Recording...";
+
+        recorder.start();
+
+        // Stop automatically once full duration finishes
+        const checkStopInterval = setInterval(() => {
+          const pct = Math.min(100, Math.round((state.currentTime / state.totalDuration) * 100));
+          document.getElementById("recordingText").textContent = `Recording WebM... ${pct}%`;
+
+          if (!state.isRecording || state.currentTime >= state.totalDuration - 0.015) {
+            clearInterval(checkStopInterval);
+            if (recorder.state === "recording") {
+              recorder.stop();
+            }
+          }
+        }, 60);
+      } catch (err) {
+        state.isRecording = false;
+        document.getElementById("recordingOverlay").classList.add("hidden");
+        document.getElementById("exportBtnText").textContent = "Export WebM";
+        showToast("Could not start WebM recording.");
+      }
+    });
+
+    // =========================================================================
+    // 11. RESPONSIVE RESIZE & ANIMATION LOOP
+    // =========================================================================
+    function handleResize() {
+      const width = container.clientWidth;
+      const height = Math.max(container.clientHeight, 1);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    }
+
+    window.addEventListener("resize", handleResize);
+
+    let lastTimestamp = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min((now - lastTimestamp) / 1000, 0.1);
+      lastTimestamp = now;
+
+      if (state.isPlaying && state.totalDuration > 0) {
+        state.currentTime += dt;
+        if (state.currentTime >= state.totalDuration) {
+          if (state.isRecording) {
+            state.currentTime = state.totalDuration;
+            state.isPlaying = false;
+            updatePlayPauseUI();
+          } else if (state.loop) {
+            state.currentTime = state.currentTime % state.totalDuration;
+          } else {
+            state.currentTime = state.totalDuration;
+            state.isPlaying = false;
+            updatePlayPauseUI();
+          }
+        }
+        syncScrubberUI();
+        evaluatePoseAtTime(state.currentTime);
+      }
+
+      updateCameraRig();
+      renderer.render(scene, camera);
+    }
+
+    // Initialize on window load
+    window.onload = function () {
+      handleResize();
+      scriptInput.value = SCRIPT_PRESETS.ambush;
+      buildTimelineFromScript(scriptInput.value);
+      lastTimestamp = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
 </body>
 </html>
