@@ -1,58 +1,57 @@
 # ScriptMotion 3D
 
-A mobile-friendly, browser-based procedural 3D animation studio. Write a short scene description, generate an ordered action sequence, preview it on a rigged low-poly knight, adjust clip timing, save/load portable JSON projects, and record the viewport.
+A mobile-friendly, browser-based 3D animation editor. Describe an animation in natural language, compile it into an ordered timeline with an LLM, preview it on the built-in character or an imported animated GLB, adjust clip parameters, save/load projects, and record the viewport.
 
 ## Run it
 
-Open the repository's `index.html` through a static host. GitHub Pages and Vercel are suitable deployment targets. The app loads Three.js, OrbitControls, Tailwind CSS, and fonts from public CDNs, so an internet connection is required.
+Serve or open `index.html` from a static host such as GitHub Pages or Vercel. The app loads Three.js r128, GLTFLoader, OrbitControls, Tailwind CSS, fonts, and Puter.js from public CDNs. An internet connection is required for these dependencies and the Puter.js AI compiler.
+
+## Current architecture
+
+- The application is intentionally a **single-file app**: `index.html` contains the UI, styles, and application JavaScript.
+- Rendering and animation use **Three.js r128**.
+- Imported `.glb`/`.gltf` models are loaded with Three.js GLTFLoader.
+- Natural-language scripts are compiled through **Puter.js AI** into validated timeline clip data. The AI output is checked before it replaces the current timeline.
+- Project save/load uses portable JSON. Keep the project schema backward-compatible when changing serialization.
 
 ## Current features
 
-- Three.js scene with a procedural low-poly knight, sword, target dummy, and atmospheric environment
-- Deterministic text parser for walk, run, left/right turns, jump, jump back, crouch/notice, draw, attack/slash, wave, and idle
-- Three built-in scene-script presets (default ambush approaches the target before attacking)
-- Direction-aware backward jump action
-- Ordered action timeline with individual clip blocks and cue-sheet controls
-- 0.20-second pose blending across adjacent clip boundaries (source-implemented; browser verification pending)
-- Per-clip Clip Settings panel with mobile-friendly sliders for movement distance, turn angle, jump height, and duration
-- Save and load portable `.json` project files (schema v2), including source script, per-clip durations, and custom movement parameters; version-1 projects load with defaults
-- Scrubbing, play/pause, restart, and loop playback
-- Orbit, follow, cinematic side, and close-up camera modes
-- Toggleable scene props
-- WebM recording through `canvas.captureStream()` and `MediaRecorder` when supported by the browser
+- Procedural low-poly knight scene, sword, target dummy, and environment.
+- Natural-language animation compilation through Puter.js AI.
+- Ordered action timeline with playback, scrubbing, restart, and looping.
+- Built-in animation actions and imported GLB animation-clip matching.
+- Import animated `.glb` and `.gltf` character models.
+- Per-clip settings for supported movement distance, turn angle, jump height, and duration.
+- Direct imported-model **Scale Multiplier** slider and number input.
+- Save/load portable JSON projects.
+- Orbit and cinematic camera modes, scene controls, and viewport recording where supported.
 
-## Important limitations
+## Imported GLB scale behavior — important
 
-This is a procedural prototype, not a full AI animation system. The script parser uses deterministic keyword rules; it does not understand arbitrary natural language. Character geometry and movement are procedural rather than imported production-grade motion-capture assets. The editor does not yet support arbitrary keyframe manipulation, transition blending, GLB export, or robust cross-browser video export. CDN dependencies mean the app is not fully offline.
+The imported model scale control is a **raw multiplier**, not a target-height or human-height normalizer.
 
-## Next milestones
+- Slider and number input range: `0.001` to `5`, step `0.001`, default `1`.
+- The current implementation applies the selected value directly to the imported-model wrapper with `loadedGLB.scale.setScalar(Number(sizeSlider.value))`.
+- `1.0` preserves the model's original imported scale; `0.5` halves it; `0.01` scales it to one percent.
+- Do not reintroduce `glbOriginalHeight`, `glbTargetHeight`, height-normalization ratios, or bounding-box-derived scale calculations. Different GLB assets have different authoring units and proportions, so height normalization caused unstable results.
+- Bounding-box calculations used only for positioning/grounding are separate from scale and should not be repurposed as a scale factor without explicit design approval.
 
-1. Add transition blending between adjacent action clips.
-2. Improve natural-language parsing, parser feedback, and add speed/target parameters.
-3. Add editable keyframes and reusable animation assets.
-4. Add GLB export and more reliable video export.
-5. Add automated tests and a browser-based regression checklist.
+## Development and agent instructions
+
+Before changing code, read [`AGENTS.md`](AGENTS.md). It contains the required workflow, architecture constraints, known scale behavior, and verification expectations.
+
+## Verification status
+
+Static JavaScript syntax validation has been used for recent changes. **Do not claim browser/runtime verification unless the app has actually been launched and tested in a browser.** Keep source-level checks and runtime checks clearly distinguished.
+
+## Known limitations
+
+- Puter.js AI compilation requires network access and a working Puter.js session.
+- CDN dependencies mean the app is not fully offline.
+- Browser support for viewport recording depends on `canvas.captureStream()` and `MediaRecorder`.
+- Imported GLB assets may use different units, origins, rigs, and animation naming conventions; direct scale does not automatically retarget or normalize them.
+- This is an evolving prototype; verify changes on desktop and mobile browsers before calling them complete.
 
 ## License
 
-No license has been selected yet. Do not assume the code or any future assets are open for unrestricted reuse until a license is added.
-
-
-### v0.3 parser and transition update
-- Live parser diagnostics show recognized actions and ignored/negated phrases.
-- Common negation is handled deterministically; standalone left/right, stop/look/pause, and weaponless pull/equip no longer trigger actions.
-- Adjacent-clip blending samples both edges of the transition window. Browser verification remains pending.
-
-
-### v0.4 clip editing update
-- Timeline clips can be reordered left/right, duplicated, deleted, and followed by an inserted Idle clip.
-- Structural edits recalculate contiguous timing and world-space position/yaw from the start of the sequence.
-- The version-1 project JSON schema is unchanged; saved clip order and durations are restored as the authoritative edited timeline.
-- Browser and mobile touch verification remain pending.
-
-
-### v0.5 editable clip parameters
-- Select a timeline clip to open Clip Settings below the track.
-- Walk/Run/Jump/Jump Back distance, Jump/Jump Back height, and Turn Left/Right angle are editable per clip with sliders; all clips expose duration.
-- Project JSON schema v2 persists clip parameters and the loader remains compatible with v1 projects.
-- Browser and mobile runtime verification are still required.
+No license has been selected yet. Do not assume the code or future assets are open for unrestricted reuse.
