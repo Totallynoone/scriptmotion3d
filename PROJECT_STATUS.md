@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-12  
 **Repository:** https://github.com/Totallynoone/scriptmotion3d  
 **Default branch:** `main`  
-**Current UI milestone:** Prototype v0.2
+**Current UI milestone:** Prototype v0.3
 
 This file is the working handoff for another AI developer. Read this before changing the application. Treat the repository source as authoritative; do not assume features are complete merely because they are listed here.
 
@@ -63,15 +63,15 @@ External runtime dependencies are loaded from CDNs: Three.js r128, OrbitControls
 These are source-level observations, not all confirmed runtime failures. Test them in a real browser before marking them fixed.
 
 ### Script understanding
-- The parser is keyword matching, not an LLM or semantic parser. Unrecognized clauses are silently ignored; if nothing matches, the result becomes an idle clip.
-- It splits on punctuation and conjunctions, then uses an `if/else if` chain. A clause can produce only one action, so compound instructions in one clause may lose intent.
-- Some broad tokens can cause false positives. For example, a clause containing the standalone word “left” or “right” may be interpreted as a turn even when it describes something else.
-- Negation is not understood: “does not attack” can still match attack.
+- The parser is deterministic keyword/rule matching, not an LLM or semantic parser. It reports recognized and ignored clauses in the UI and handles common negators immediately before an action keyword.
+- It splits on punctuation and conjunctions; each clause currently yields at most one action. Compound instructions inside one unsplit clause may lose intent.
+- Turns require “turn left/right”; standalone direction words do not trigger turns. Idle requires idle/wait/stand; standalone stop/look/pause do not trigger it. Pull/equip require a weapon noun.
+- Negation detection uses a short preceding-word window for not, no, never, don't, doesn't, didn't, won't, without, avoid, and skip. This remains a deterministic heuristic, not full language understanding.
 - Direction, distance, speed, target identity, emotion, and other modifiers are not represented as action parameters.
 - “Notice” and “crouch” share one action; “draw” and “attack” use simple sword-state rules.
 
 ### Animation and timeline
-- Adjacent clips now use a 0.20-second boundary blend (shortened automatically for very short clips). Pose calculation is separated from scene application so transition samples do not repeat dummy, sword, or HUD side effects. This is source-implemented but not browser-verified yet.
+- Adjacent clips use a centered 0.20-second blend (shortened for short clips), sampling poses at the actual start/end edges of the blend window. Pose calculation remains separate from scene application so transition samples do not repeat dummy, sword, or HUD side effects. Source-level only; browser verification pending.
 - Editing duration changes the time available for the same procedural movement and fixed root displacement; it changes perceived speed, not the distance travelled.
 - Movement distances, turn angles, and jump height are hard-coded. There are no user-editable action parameters.
 - Sword visibility changes discretely during the draw action; there is no detailed draw/sheath animation or collision.
@@ -108,9 +108,8 @@ These are source-level observations, not all confirmed runtime failures. Test th
 6. Test WebM export where supported; confirm recorder stops, downloads, and releases media tracks.
 
 ### P1 — Improve the core animation experience
-1. Browser-verify the new pose blending at every action boundary, including short clips, turns, jump transitions, and draw/attack sword state.
-2. Add parser diagnostics that show recognized actions and warn about ignored/ambiguous phrases.
-3. Replace broad keyword matches with a clearer tokenizer/rule table and explicit negation handling.
+1. Browser-verify updated blend-window edge sampling at every action boundary, including short clips, turns, jump transitions, and draw/attack sword state.
+2. Expand parser diagnostics and refine deterministic parser rules/negation based on real scripts.
 4. Add action parameters: distance, speed, turn angle, jump height, and optional target.
 5. Add clip operations: reorder, duplicate, delete, and insert.
 
@@ -173,3 +172,22 @@ These are source-level observations, not all confirmed runtime failures. Test th
 - Source-level checks passed for the pose snapshot sampler, absence of scene writes in that sampler, absence of recursive evaluator calls, 0.20-second blend window, incoming/outgoing sampling, joint/root interpolation, one-time side-effect application, linear root translation, smoothstep yaw, and balanced braces.
 - **No browser runtime test has been performed.** Visual smoothness, actual playback at boundaries, and interaction with the existing draw/attack/dummy behaviours remain unverified.
 - Next AI should test boundary cases in a browser before claiming this feature works, and inspect the blend behaviour when the timeline has very short clips or multiple adjacent transitions.
+
+
+## 9. Changes log — 2026-12-12 (P1 parser + transition correction)
+
+### Changed
+- Corrected transition sampling: outgoing pose is sampled at the beginning of the blend window and incoming pose at the end. The blend interpolates between those actual edge poses across the centered window; it no longer samples at boundary ± one microsecond.
+- Added deterministic parser rules and analysis output containing recognized actions and ignored clauses.
+- Added preceding-window negation handling for not, no, never, don't, doesn't, didn't, won't, without, avoid, and skip.
+- Tightened turn parsing to require “turn left/right”; tightened idle parsing to idle/wait/stand; pull/equip require a weapon noun.
+- Added a compact live Parser output strip below the textarea. Recognized actions appear as action-colored pills; ignored/negated phrases appear muted; no-match input shows a warning and the timeline uses the idle fallback.
+- Preset source strings are retained; UI version label updated to v0.3.
+
+### Untouched
+- Character rig, camera, props, save/load schema and handlers, WebM recording workflow, Three.js r128, CDN dependencies, and single-file architecture.
+
+### Source-level verification only
+- Static checks cover transition edge sampling, parser rules/negators, diagnostics wiring, preset preservation, and protected sections being present.
+- No browser execution or visual playback test was performed. User-reported ambush, JumpBack, and patrol results remain prior QA observations and are not re-certified here.
+- Required live checks: all six supplied parser strings, ambush/patrol/combo presets, walk→attack scrubbing at the boundary, and short-clip/turn/jump/draw→attack transitions.
