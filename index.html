@@ -253,7 +253,7 @@
             <input id="loadProjectInput" type="file" accept=".json,application/json" class="hidden" />
           </div>
           <button id="loadGLBBtn" type="button" class="shrink-0 min-h-9 px-3 rounded-xl bg-violet-500/15 border border-violet-400/40 text-violet-200 hover:bg-violet-500/25 text-xs font-semibold transition">Load GLB</button>
-          <input id="loadGLBInput" type="file" accept=".glb,model/gltf-binary" class="hidden" />
+          <input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" />
           <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
@@ -674,10 +674,6 @@
 
     function loadGLBFile(file) {
       if (!file) return;
-      if (!/\\.glb$/i.test(file.name)) {
-        showToast("Please choose a .glb file.");
-        return;
-      }
       const objectURL = URL.createObjectURL(file);
       glbLoader.load(objectURL, gltf => {
         URL.revokeObjectURL(objectURL);
@@ -704,8 +700,8 @@
         evaluatePoseAtTime(state.currentTime);
       }, undefined, error => {
         URL.revokeObjectURL(objectURL);
-        console.error("GLB load failed:", error);
-        showToast("Could not load GLB. Check that the file is valid.");
+        console.error("3D model load failed:", error);
+        showToast("Failed to parse 3D model. Check that the file is a valid GLB or glTF.");
       });
     }
 
