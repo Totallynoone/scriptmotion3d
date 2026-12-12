@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ScriptMotion 3D — Prototype v0.5</title>
+  <title>ScriptMotion 3D — Prototype v0.6.1</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -107,7 +107,7 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.5</span>
+          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.6.1</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -282,7 +282,7 @@
 
   <script>
     /**
-     * ScriptMotion 3D — Prototype v0.5
+     * ScriptMotion 3D — Prototype v0.6.1
      * Self-contained 3D Script-to-Animation Studio using Three.js r128
      */
 
@@ -631,44 +631,66 @@
 
     // Optional externally rigged character. The procedural knight remains the fallback.
     let loadedGLB = null;
+    let loadedGLBGroundOffset = 0;
     let glbMixer = null;
     let glbAnimationClips = [];
     let activeGLBAction = null;
     let activeGLBSegment = null;
     const glbLoader = new THREE.GLTFLoader();
 
-    function findGLBClip(actionType) {
-      const names = {
-        walk: ["Walk", "walk"],
-        run: ["Run", "run"],
-        jump: ["Jump", "jump"],
-        attack: ["Attack", "attack"],
-        idle: ["Idle", "idle"]
+    function findGLBClip(actionName) {
+      if (!glbAnimationClips.length) return null;
+
+      const aliases = {
+        walk: ["walk"],
+        run: ["run"],
+        jump: ["jump", "leap"],
+        attack: ["attack", "slash", "strike"],
+        idle: ["idle", "stand"],
+        turnLeft: ["turnleft", "turn_left", "turn left"],
+        turnRight: ["turnright", "turn_right", "turn right"],
+        crouch: ["crouch", "notice"],
+        draw: ["draw", "equip"],
+        wave: ["wave", "greet"]
       };
-      const candidates = names[actionType];
-      if (!candidates || !glbAnimationClips.length) return null;
-      for (const name of candidates) {
-        const exact = glbAnimationClips.find(clip => clip.name === name);
-        if (exact) return exact;
+      const requested = String(actionName || "").toLowerCase();
+      const candidates = aliases[actionName] || [requested];
+      const normalizedNames = candidates.map(name => name.toLowerCase());
+
+      // Prefer an exact name, then a partial match. This handles clip names
+      // such as "Armature|Walk" and "mixamo.com_Walk".
+      const exact = glbAnimationClips.find(clip =>
+        normalizedNames.includes(String(clip.name || "").toLowerCase())
+      );
+      if (exact) return exact;
+
+      const partial = glbAnimationClips.find(clip => {
+        const clipName = String(clip.name || "").toLowerCase();
+        return normalizedNames.some(name => clipName.includes(name));
+      });
+      return partial || glbAnimationClips[0];
+    }
+
+    function playAnimation(actionName) {
+      if (!glbMixer || !glbAnimationClips.length) return;
+
+      const clip = findGLBClip(actionName);
+      if (!clip) return;
+
+      const nextAction = glbMixer.clipAction(clip);
+      if (activeGLBAction === nextAction && nextAction.isRunning()) return;
+
+      if (activeGLBAction && activeGLBAction !== nextAction) {
+        activeGLBAction.fadeOut(0.2);
       }
-      if (actionType === "walk") return glbAnimationClips[0];
-      return null;
+
+      activeGLBAction = nextAction;
+      activeGLBAction.reset().fadeIn(0.2).play();
     }
 
     function syncGLBAnimation(segment) {
       if (!glbMixer || !loadedGLB || !segment || activeGLBSegment === segment) return;
-      const clip = findGLBClip(segment.type);
-      if (!clip) {
-        if (activeGLBAction) activeGLBAction.stop();
-        activeGLBAction = null;
-        activeGLBSegment = segment;
-        showToast("No clip found for: " + segment.type);
-        return;
-      }
-      if (activeGLBAction) activeGLBAction.stop();
-      activeGLBAction = glbMixer.clipAction(clip);
-      activeGLBAction.reset();
-      activeGLBAction.play();
+      playAnimation(segment.type);
       activeGLBSegment = segment;
     }
 
@@ -681,9 +703,28 @@
           scene.remove(loadedGLB);
           if (glbMixer) glbMixer.stopAllAction();
         }
+
         loadedGLB = gltf.scene;
-        loadedGLB.position.set(0, 0, -1.2);
         loadedGLB.rotation.set(0, 0, 0);
+        loadedGLB.position.set(0, 0, -1.2);
+
+        // Normalize every imported model to approximately the procedural
+        // knight's 2-unit height, then offset it so its feet/base touch y=0.
+        loadedGLB.updateMatrixWorld(true);
+        const originalBox = new THREE.Box3().setFromObject(loadedGLB);
+        const originalHeight = originalBox.max.y - originalBox.min.y;
+        if (Number.isFinite(originalHeight) && originalHeight > 0.0001) {
+          const scaleFactor = 2.0 / originalHeight;
+          loadedGLB.scale.multiplyScalar(scaleFactor);
+          loadedGLB.updateMatrixWorld(true);
+          const scaledBox = new THREE.Box3().setFromObject(loadedGLB);
+          loadedGLBGroundOffset = -scaledBox.min.y;
+        } else {
+          loadedGLBGroundOffset = 0;
+          console.warn("Imported model has an empty or invalid bounding box.");
+        }
+        loadedGLB.position.y = loadedGLBGroundOffset;
+
         loadedGLB.traverse(object => {
           if (object.isMesh) {
             object.castShadow = true;
@@ -692,11 +733,16 @@
         });
         scene.add(loadedGLB);
         knight.root.visible = false;
+
         glbAnimationClips = gltf.animations || [];
-        glbMixer = new THREE.AnimationMixer(gltf.scene);
+        glbMixer = new THREE.AnimationMixer(loadedGLB);
         activeGLBAction = null;
         activeGLBSegment = null;
-        showToast("GLB loaded: " + file.name + " (" + glbAnimationClips.length + " animations)");
+
+        const clipNames = glbAnimationClips.map(clip => clip.name || "(unnamed)");
+        showToast(clipNames.length
+          ? "Found clips: " + clipNames.join(", ")
+          : "Model loaded; no animation clips were found.");
         evaluatePoseAtTime(state.currentTime);
       }, undefined, error => {
         URL.revokeObjectURL(objectURL);
@@ -1203,7 +1249,7 @@
       knight.root.position.set(currentPose.root.x, 0, currentPose.root.z);
       knight.root.rotation.y = currentPose.root.yaw;
       if (loadedGLB) {
-        loadedGLB.position.set(currentPose.root.x, 0, currentPose.root.z);
+        loadedGLB.position.set(currentPose.root.x, loadedGLBGroundOffset, currentPose.root.z);
         loadedGLB.rotation.y = currentPose.root.yaw;
         syncGLBAnimation(currentPose.segment);
       }
