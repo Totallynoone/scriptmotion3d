@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ScriptMotion 3D — Prototype v0.1</title>
+  <title>ScriptMotion 3D — Prototype v0.2</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -71,7 +71,7 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.1</span>
+          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.2</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -193,6 +193,12 @@
           </div>
         </div>
 
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="saveProjectBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 transition">Save Project</button>
+          <button id="loadProjectBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 transition">Load Project</button>
+          <input id="loadProjectInput" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+
         <textarea id="scriptInput" rows="3" placeholder="Describe character actions... e.g., Soldier walks forward, notices enemy, draws sword and attacks." class="w-full rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/40 p-3 text-xs sm:text-sm text-slate-100 font-mono leading-relaxed resize-none outline-none transition"></textarea>
 
         <div class="flex items-center justify-between gap-3">
@@ -227,7 +233,7 @@
 
   <script>
     /**
-     * ScriptMotion 3D — Prototype v0.1
+     * ScriptMotion 3D — Prototype v0.2
      * Self-contained 3D Script-to-Animation Studio using Three.js r128
      */
 
@@ -1094,6 +1100,94 @@
       state.currentTime = parseFloat(e.target.value) || 0;
       currentTimeLabel.textContent = `${state.currentTime.toFixed(1)}s`;
       evaluatePoseAtTime(state.currentTime);
+    });
+
+    // Portable project format: source script plus the final per-clip timings.
+    function makeProjectData() {
+      return {
+        format: "scriptmotion3d-project",
+        version: 1,
+        savedAt: new Date().toISOString(),
+        script: scriptInput.value,
+        clips: state.timeline.map(seg => ({ type: seg.type, duration: seg.duration }))
+      };
+    }
+
+    function saveProjectFile() {
+      const blob = new Blob([JSON.stringify(makeProjectData(), null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "scriptmotion-project.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Project JSON saved.");
+    }
+
+    function loadProjectData(data) {
+      if (!data || data.format !== "scriptmotion3d-project" || data.version !== 1 ||
+          typeof data.script !== "string" || !Array.isArray(data.clips) || data.clips.length > 200) {
+        throw new Error("Unsupported ScriptMotion project file.");
+      }
+      const validTypes = new Set(Object.keys(ACTION_META));
+      for (const clip of data.clips) {
+        if (!clip || !validTypes.has(clip.type) || !Number.isFinite(Number(clip.duration)) ||
+            Number(clip.duration) < 0.2 || Number(clip.duration) > 30) {
+          throw new Error("Invalid action or clip duration in project file.");
+        }
+      }
+
+      const previous = {
+        script: scriptInput.value, timeline: state.timeline, totalDuration: state.totalDuration,
+        currentTime: state.currentTime, isPlaying: state.isPlaying
+      };
+      scriptInput.value = data.script;
+      buildTimelineFromScript(data.script);
+      if (state.timeline.length !== data.clips.length ||
+          state.timeline.some((seg, index) => seg.type !== data.clips[index].type)) {
+        scriptInput.value = previous.script;
+        state.timeline = previous.timeline;
+        state.totalDuration = previous.totalDuration;
+        state.currentTime = previous.currentTime;
+        state.isPlaying = previous.isPlaying;
+        renderTimelineUI();
+        evaluatePoseAtTime(previous.currentTime);
+        updatePlayPauseUI();
+        throw new Error("Saved clips do not match the script. Existing scene was preserved.");
+      }
+
+      let cursor = 0;
+      state.timeline.forEach((seg, index) => {
+        seg.duration = Number(data.clips[index].duration);
+        seg.startTime = cursor;
+        seg.endTime = cursor + seg.duration;
+        cursor = seg.endTime;
+      });
+      state.totalDuration = Math.max(cursor, 0.1);
+      state.currentTime = 0;
+      state.isPlaying = false;
+      renderTimelineUI();
+      evaluatePoseAtTime(0);
+      updatePlayPauseUI();
+      showToast("Project loaded successfully.");
+    }
+
+    document.getElementById("saveProjectBtn").addEventListener("click", saveProjectFile);
+    document.getElementById("loadProjectBtn").addEventListener("click", () => {
+      document.getElementById("loadProjectInput").click();
+    });
+    document.getElementById("loadProjectInput").addEventListener("change", async event => {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        loadProjectData(JSON.parse(await file.text()));
+      } catch (error) {
+        showToast(error && error.message ? error.message : "Could not read project file.");
+      } finally {
+        event.target.value = "";
+      }
     });
 
     // Event Listeners: Script Presets & Generate
