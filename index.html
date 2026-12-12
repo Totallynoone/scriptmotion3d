@@ -257,12 +257,12 @@
           <input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" />
           <div id="glbSizeControl" class="hidden w-full sm:w-auto min-w-[190px] flex-1 sm:flex-none rounded-lg border border-slate-700/80 bg-slate-950/80 px-3 py-2">
             <div class="flex items-center justify-between gap-3 mb-1">
-              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Imported Model Size</label>
-              <span id="glbSizeValue" class="text-[10px] font-mono text-sky-300">1.00×</span>
+              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Model Height</label>
+              <span id="glbSizeValue" class="text-[10px] font-mono text-sky-300">2.00 units</span>
             </div>
             <div class="flex items-center gap-2">
-              <input id="glbSizeSlider" type="range" min="0.001" max="10" step="0.001" value="1" class="w-full min-w-0" disabled />
-              <input id="glbSizeInput" type="number" min="0.001" max="10" step="any" value="1" aria-label="Exact imported model scale" class="w-20 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-mono text-slate-100" disabled />
+              <input id="glbSizeSlider" type="range" min="0.25" max="4" step="0.01" value="2" class="w-full min-w-0" disabled />
+              <input id="glbSizeInput" type="number" min="0.25" max="4" step="0.01" value="2" aria-label="Imported model target height in scene units" class="w-20 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-mono text-slate-100" disabled />
             </div>
           </div>
           <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
@@ -645,10 +645,11 @@
     scene.add(knight.root);
 
     // Optional externally rigged character. The procedural knight remains the fallback.
-    let loadedGLB = null;
+    let loadedGLB = null; // Outer transform wrapper; animation cannot overwrite its scale.
+    let loadedGLBModel = null; // Actual imported glTF scene controlled by AnimationMixer.
     let loadedGLBGroundOffset = 0;
-    let loadedGLBBaseScale = null;
-    let glbSizeMultiplier = 1;
+    let glbOriginalHeight = 0;
+    let glbTargetHeight = 2.0;
     let glbMixer = null;
     let glbAnimationClips = [];
     let activeGLBAction = null;
@@ -718,20 +719,24 @@
     }
 
     function updateImportedModelScale() {
-      if (!loadedGLB || !loadedGLBBaseScale) return;
+      if (!loadedGLB || !glbOriginalHeight || glbOriginalHeight <= 0) return;
 
-      loadedGLB.scale.copy(loadedGLBBaseScale).multiplyScalar(glbSizeMultiplier);
+      // Scale the OUTER wrapper, not the animated glTF root. Some GLB animation
+      // tracks animate the model root's scale; a parent wrapper keeps our sizing
+      // stable while the AnimationMixer animates the imported skeleton.
+      loadedGLB.scale.setScalar(glbTargetHeight / glbOriginalHeight);
       loadedGLB.position.y = 0;
       loadedGLB.updateMatrixWorld(true);
 
       const scaledBox = new THREE.Box3().setFromObject(loadedGLB);
       loadedGLBGroundOffset = scaledBox.isEmpty() ? 0 : -scaledBox.min.y;
       loadedGLB.position.y = loadedGLBGroundOffset;
+      loadedGLB.updateMatrixWorld(true);
 
       const sizeLabel = document.getElementById("glbSizeValue");
-      if (sizeLabel) sizeLabel.textContent = (glbSizeMultiplier < 0.1 ? glbSizeMultiplier.toFixed(3) : glbSizeMultiplier.toFixed(2)) + "×";
+      if (sizeLabel) sizeLabel.textContent = glbTargetHeight.toFixed(2) + " units";
       const sizeInput = document.getElementById("glbSizeInput");
-      if (sizeInput && Number(sizeInput.value) !== glbSizeMultiplier) sizeInput.value = String(glbSizeMultiplier);
+      if (sizeInput && Number(sizeInput.value) !== glbTargetHeight) sizeInput.value = String(glbTargetHeight);
     }
 
     function loadGLBFile(file) {
@@ -744,40 +749,55 @@
           if (glbMixer) glbMixer.stopAllAction();
         }
 
-        loadedGLB = gltf.scene;
-        loadedGLB.rotation.set(0, 0, 0);
-        loadedGLB.position.set(0, 0, -1.2);
+        loadedGLBModel = gltf.scene;
+        loadedGLBModel.rotation.set(0, 0, 0);
+        loadedGLBModel.position.set(0, 0, 0);
+        loadedGLBModel.updateMatrixWorld(true);
 
-        // Normalize imported models to a compact 1-unit reference height.
-        // The size slider then lets the user enlarge or shrink that baseline.
-        loadedGLB.position.y = 0;
-        loadedGLB.updateMatrixWorld(true);
-        const originalBox = new THREE.Box3().setFromObject(loadedGLB);
-        const originalHeight = originalBox.max.y - originalBox.min.y;
-        console.log("[ScriptMotion3D] Original GLB bounding box height:", originalHeight);
-        if (Number.isFinite(originalHeight) && originalHeight > 0.0001) {
-          const scaleFactor = 1.0 / originalHeight;
-          loadedGLB.scale.multiplyScalar(scaleFactor);
-          loadedGLBBaseScale = loadedGLB.scale.clone();
-          glbSizeMultiplier = 1;
-        } else {
-          loadedGLBBaseScale = loadedGLB.scale.clone();
-          glbSizeMultiplier = 1;
-          console.warn("Imported model has an empty or invalid bounding box.");
+        // Measure the actual imported geometry before applying our own sizing.
+        // The model is then centered on X/Z and placed on the ground at Y=0.
+        const originalBox = new THREE.Box3().setFromObject(loadedGLBModel);
+        const originalSize = originalBox.getSize(new THREE.Vector3());
+        const originalCenter = originalBox.getCenter(new THREE.Vector3());
+        glbOriginalHeight = originalSize.y;
+        console.log("[ScriptMotion3D] Original GLB bounds:", {
+          width: originalSize.x,
+          height: originalSize.y,
+          depth: originalSize.z,
+          center: { x: originalCenter.x, y: originalCenter.y, z: originalCenter.z },
+          importedRootScale: loadedGLBModel.scale.toArray()
+        });
+
+        if (!Number.isFinite(glbOriginalHeight) || glbOriginalHeight <= 0.000001) {
+          console.error("[ScriptMotion3D] GLB has an invalid bounding-box height:", glbOriginalHeight);
+          showToast("Could not determine this GLB's size. Check its mesh bounds.");
+          return;
         }
+
+        // Center the model geometry inside a separate parent. The parent owns
+        // world-space height; glTF animation tracks cannot override its scale.
+        loadedGLBModel.position.x -= originalCenter.x;
+        loadedGLBModel.position.y -= originalBox.min.y;
+        loadedGLBModel.position.z -= originalCenter.z;
+
+        loadedGLB = new THREE.Group();
+        loadedGLB.name = "ScriptMotion3D_GLB_Scale_Wrapper";
+        loadedGLB.position.set(0, 0, -1.2);
+        loadedGLB.add(loadedGLBModel);
+
+        glbTargetHeight = 2.0;
         updateImportedModelScale();
 
         const sizeControl = document.getElementById("glbSizeControl");
         const sizeSlider = document.getElementById("glbSizeSlider");
-        sizeControl.classList.remove("hidden");
         const sizeInput = document.getElementById("glbSizeInput");
+        sizeControl.classList.remove("hidden");
         sizeSlider.disabled = false;
         sizeInput.disabled = false;
-        sizeSlider.value = "1";
-        sizeInput.value = "1";
-        document.getElementById("glbSizeValue").textContent = "1.00×";
+        sizeSlider.value = String(glbTargetHeight);
+        sizeInput.value = String(glbTargetHeight);
 
-        loadedGLB.traverse(object => {
+        loadedGLBModel.traverse(object => {
           if (object.isMesh) {
             object.castShadow = true;
             object.receiveShadow = true;
@@ -787,7 +807,9 @@
         knight.root.visible = false;
 
         glbAnimationClips = gltf.animations || [];
-        glbMixer = new THREE.AnimationMixer(loadedGLB);
+        // Keep the mixer rooted at the actual glTF scene. The wrapper is only
+        // responsible for stable world-space scale and placement.
+        glbMixer = new THREE.AnimationMixer(loadedGLBModel);
         activeGLBAction = null;
         activeGLBSegment = null;
 
@@ -1805,8 +1827,8 @@
 
     function setImportedModelSize(value) {
       const parsed = Number(value);
-      if (!Number.isFinite(parsed) || parsed < 0.001 || parsed > 10) return;
-      glbSizeMultiplier = parsed;
+      if (!Number.isFinite(parsed) || parsed < 0.25 || parsed > 4) return;
+      glbTargetHeight = parsed;
       document.getElementById("glbSizeSlider").value = String(parsed);
       document.getElementById("glbSizeInput").value = String(parsed);
       updateImportedModelScale();
@@ -1818,8 +1840,8 @@
     document.getElementById("glbSizeInput").addEventListener("change", event => {
       const parsed = Number(event.target.value);
       if (!Number.isFinite(parsed) || parsed < 0.001 || parsed > 10) {
-        event.target.value = String(glbSizeMultiplier);
-        showToast("Scale must be between 0.001 and 10.");
+        event.target.value = String(glbTargetHeight);
+        showToast("Model height must be between 0.25 and 4 scene units.");
         return;
       }
       setImportedModelSize(parsed);
