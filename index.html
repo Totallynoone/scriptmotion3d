@@ -647,6 +647,7 @@
     // Optional externally rigged character. The procedural knight remains the fallback.
     let loadedGLB = null; // Outer transform wrapper; animation cannot overwrite its scale.
     let loadedGLBModel = null; // Actual imported glTF scene controlled by AnimationMixer.
+    let loadedGLBOffset = null; // Stable centering/grounding pivot outside animated root.
     let loadedGLBGroundOffset = 0;
     let glbOriginalHeight = 0;
     let glbTargetHeight = 2.0;
@@ -774,16 +775,18 @@
           return;
         }
 
-        // Center the model geometry inside a separate parent. The parent owns
-        // world-space height; glTF animation tracks cannot override its scale.
-        loadedGLBModel.position.x -= originalCenter.x;
-        loadedGLBModel.position.y -= originalBox.min.y;
-        loadedGLBModel.position.z -= originalCenter.z;
+        // Keep centering/grounding OUTSIDE the animated glTF root too.
+        // Bounding-box offsets are in the imported root's transformed space,
+        // so applying them to this parent also handles non-unit root scales.
+        loadedGLBOffset = new THREE.Group();
+        loadedGLBOffset.name = "ScriptMotion3D_GLB_Center_Offset";
+        loadedGLBOffset.position.set(-originalCenter.x, -originalBox.min.y, -originalCenter.z);
+        loadedGLBOffset.add(loadedGLBModel);
 
         loadedGLB = new THREE.Group();
         loadedGLB.name = "ScriptMotion3D_GLB_Scale_Wrapper";
         loadedGLB.position.set(0, 0, -1.2);
-        loadedGLB.add(loadedGLBModel);
+        loadedGLB.add(loadedGLBOffset);
 
         glbTargetHeight = 2.0;
         updateImportedModelScale();
