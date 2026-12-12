@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ScriptMotion 3D — Prototype v0.4.1</title>
+  <title>ScriptMotion 3D — Prototype v0.5</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -88,6 +88,9 @@
       text-align: center;
       line-height: 1.25;
     }
+    .clip-setting-row { display: grid; grid-template-columns: minmax(76px, 0.8fr) minmax(100px, 2fr) auto; align-items: center; gap: 10px; }
+    .clip-setting-row input[type="range"] { width: 100%; min-width: 0; min-height: 32px; }
+    .clip-setting-value { min-width: 54px; text-align: right; font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body class="flex flex-col h-screen bg-[#090b10] text-slate-200 font-sans select-none">
@@ -103,7 +106,7 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.4.1</span>
+          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.5</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -207,6 +210,14 @@
         <div class="relative flex items-center">
           <input id="timelineScrubber" type="range" min="0" max="10" step="0.01" value="0" class="w-full z-10" />
         </div>
+        <div id="clipSettingsPanel" class="mt-3 rounded-xl border border-slate-700/80 bg-slate-950/80 p-3" aria-live="polite">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div><div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Clip Settings</div><div id="clipSettingsAction" class="text-sm font-semibold text-slate-100">Select a clip</div></div>
+            <span id="clipSettingsIndex" class="text-[10px] font-mono text-slate-500"></span>
+          </div>
+          <div id="clipSettingsControls" class="space-y-2"></div>
+          <p id="clipSettingsHint" class="mt-2 text-[10px] text-slate-500">Select a timeline block to edit its movement parameters.</p>
+        </div>
       </div>
 
       <!-- SCRIPT EDITOR & PRESETS -->
@@ -252,7 +263,7 @@
         <div class="mt-1">
           <div class="flex items-center justify-between mb-1.5">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Generated Action Sequence</span>
-            <span class="text-[10px] text-slate-500 mr-2">Select a clip, then tap Edit to change its duration</span>
+            <span class="text-[10px] text-slate-500 mr-2">Select a clip to edit its movement and duration parameters</span>
             <span id="stepCountBadge" class="text-[11px] font-mono text-slate-500">0 clips</span>
           </div>
           <div id="cueListContainer" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
@@ -268,7 +279,7 @@
 
   <script>
     /**
-     * ScriptMotion 3D — Prototype v0.4.1
+     * ScriptMotion 3D — Prototype v0.5
      * Self-contained 3D Script-to-Animation Studio using Three.js r128
      */
 
@@ -707,6 +718,28 @@
       }
     }
 
+    function defaultParamForType(type) {
+      if (type === "walk") return { distance: 1.45 };
+      if (type === "run") return { distance: 2.4 };
+      if (type === "jump" || type === "jumpBack") return { distance: 0.85, height: 1.15 };
+      if (type === "turnLeft" || type === "turnRight") return { angle: 90 };
+      return {};
+    }
+
+    function normalizeClipParam(type, rawParam) {
+      const defaults = defaultParamForType(type);
+      const raw = rawParam && typeof rawParam === "object" && !Array.isArray(rawParam) ? rawParam : {};
+      const param = { ...defaults };
+      for (const field of Object.keys(defaults)) {
+        if (raw[field] === undefined || raw[field] === null) continue;
+        const value = Number(raw[field]);
+        const range = field === "distance" ? [0.5, 5] : field === "angle" ? [45, 180] : [0.5, 2.5];
+        if (!Number.isFinite(value) || value < range[0] || value > range[1]) throw new Error("Invalid " + field + " value for " + (ACTION_META[type] || ACTION_META.idle).label + ".");
+        param[field] = value;
+      }
+      return param;
+    }
+
     function recalculateTimeline() {
       // Always rebuild from the scene's absolute start, never from cached clip transforms.
       const origin = Object.freeze({ x: 0, z: -1.2, yaw: 0 });
@@ -721,24 +754,25 @@
         clip.color = meta.color;
         clip.badge = meta.badge;
         clip.duration = Math.max(0.2, Math.min(30, Number(clip.duration) || meta.duration));
+        clip.param = normalizeClipParam(clip.type, clip.param);
         const startPos = { x: posX, z: posZ };
         const startYaw = yaw;
         const swordDrawnBefore = swordDrawn;
         let endPos = { x: posX, z: posZ };
         let endYaw = yaw;
         if (clip.type === "walk") {
-          const dist = 1.45;
+          const dist = clip.param.distance;
           endPos = { x: posX + Math.sin(yaw) * dist, z: posZ + Math.cos(yaw) * dist };
         } else if (clip.type === "run") {
-          const dist = 2.4;
+          const dist = clip.param.distance;
           endPos = { x: posX + Math.sin(yaw) * dist, z: posZ + Math.cos(yaw) * dist };
         } else if (clip.type === "turnLeft") {
-          endYaw = yaw + Math.PI / 2;
+          endYaw = yaw + THREE.MathUtils.degToRad(clip.param.angle);
         } else if (clip.type === "turnRight") {
-          endYaw = yaw - Math.PI / 2;
+          endYaw = yaw - THREE.MathUtils.degToRad(clip.param.angle);
         } else if (clip.type === "jump" || clip.type === "jumpBack") {
           const direction = clip.type === "jumpBack" ? -1 : 1;
-          const dist = 0.85;
+          const dist = clip.param.distance;
           endPos = { x: posX + Math.sin(yaw) * dist * direction, z: posZ + Math.cos(yaw) * dist * direction };
         } else if (clip.type === "draw" || clip.type === "attack") {
           swordDrawn = true;
@@ -913,7 +947,7 @@
         rKneeX = Math.max(0, stepWave) * 0.35;
       } else if (seg.type === "jump" || seg.type === "jumpBack") {
         // Parabolic arc
-        const jumpHeight = Math.sin(p * Math.PI) * 1.15;
+        const jumpHeight = Math.sin(p * Math.PI) * (seg.param && Number.isFinite(seg.param.height) ? seg.param.height : 1.15);
         const crouchPrep = p < 0.18 ? Math.sin((p / 0.18) * Math.PI) * 0.16 : 0;
         pelvisY = 0.95 + jumpHeight - crouchPrep;
         torsoPitch = 0.15 - Math.sin(p * Math.PI) * 0.1;
@@ -1159,6 +1193,10 @@
     const totalTimeLabel = document.getElementById("totalTimeLabel");
     const cueListContainer = document.getElementById("cueListContainer");
     const stepCountBadge = document.getElementById("stepCountBadge");
+    const clipSettingsAction = document.getElementById("clipSettingsAction");
+    const clipSettingsIndex = document.getElementById("clipSettingsIndex");
+    const clipSettingsControls = document.getElementById("clipSettingsControls");
+    const clipSettingsHint = document.getElementById("clipSettingsHint");
 
     function editClipDuration(index) {
       const seg = state.timeline[index];
@@ -1199,6 +1237,61 @@
         if (!button.disabled) onClick();
       });
       return button;
+    }
+
+    function renderClipSettingsPanel() {
+      const index = state.selectedClipIndex;
+      const seg = state.timeline[index];
+      clipSettingsControls.replaceChildren();
+      if (!seg) {
+        clipSettingsAction.textContent = "No clip selected";
+        clipSettingsIndex.textContent = "";
+        clipSettingsHint.textContent = "Select a timeline block to edit its parameters.";
+        return;
+      }
+      seg.param = normalizeClipParam(seg.type, seg.param);
+      clipSettingsAction.textContent = seg.label;
+      clipSettingsIndex.textContent = "CLIP " + (index + 1);
+      clipSettingsHint.textContent = "Slider changes recalculate this clip and all following clips immediately.";
+      const fields = [];
+      if (["walk", "run", "jump", "jumpBack"].includes(seg.type)) fields.push({ key: "distance", label: "Distance", min: 0.5, max: 5, step: 0.1, suffix: " units" });
+      if (seg.type === "jump" || seg.type === "jumpBack") fields.push({ key: "height", label: "Height", min: 0.5, max: 2.5, step: 0.1, suffix: " units" });
+      if (seg.type === "turnLeft" || seg.type === "turnRight") fields.push({ key: "angle", label: "Angle", min: 45, max: 180, step: 1, suffix: "°" });
+      fields.push({ key: "duration", label: "Duration", min: 0.2, max: 30, step: 0.1, suffix: " s" });
+      for (const field of fields) {
+        const row = document.createElement("label");
+        row.className = "clip-setting-row";
+        const name = document.createElement("span");
+        name.className = "text-[11px] font-medium text-slate-300";
+        name.textContent = field.label;
+        const slider = document.createElement("input");
+        slider.type = "range";
+        slider.min = String(field.min);
+        slider.max = String(field.max);
+        slider.step = String(field.step);
+        slider.value = String(field.key === "duration" ? seg.duration : seg.param[field.key]);
+        slider.setAttribute("aria-label", field.label + " for " + seg.label);
+        const value = document.createElement("span");
+        value.className = "clip-setting-value text-[11px] text-sky-300 font-mono";
+        value.textContent = Number(slider.value).toFixed(field.key === "angle" ? 0 : 1) + field.suffix;
+        slider.addEventListener("input", () => {
+          const next = Number(slider.value);
+          value.textContent = next.toFixed(field.key === "angle" ? 0 : 1) + field.suffix;
+          state.isPlaying = false;
+          if (field.key === "duration") seg.duration = next;
+          else seg.param[field.key] = next;
+          recalculateTimeline();
+          evaluatePoseAtTime(state.currentTime);
+          updatePlayPauseUI();
+          timelineScrubber.max = state.totalDuration.toFixed(2);
+          timelineScrubber.value = Math.min(state.currentTime, state.totalDuration).toFixed(2);
+          totalTimeLabel.textContent = state.totalDuration.toFixed(1) + "s";
+          currentTimeLabel.textContent = state.currentTime.toFixed(1) + "s";
+        });
+        slider.addEventListener("change", renderTimelineUI);
+        row.append(name, slider, value);
+        clipSettingsControls.appendChild(row);
+      }
     }
 
     function renderTimelineUI() {
@@ -1249,7 +1342,7 @@
         }));
         controls.appendChild(createClipControl("⧉", "Duplicate clip", false, () => {
           if (state.timeline.length >= 200) return showToast("Project limit: 200 clips.");
-          state.timeline.splice(idx + 1, 0, { type: seg.type, duration: seg.duration });
+          state.timeline.splice(idx + 1, 0, { type: seg.type, duration: seg.duration, param: { ...(seg.param || {}) } });
           refreshAfterTimelineEdit(seg.label + " duplicated", idx + 1, true);
         }));
         controls.appendChild(createClipControl("→", "Move clip right", idx === state.timeline.length - 1, () => {
@@ -1290,6 +1383,7 @@
         cueListContainer.appendChild(cue);
       });
       syncScrubberUI();
+      renderClipSettingsPanel();
     }
 
     function insertIdleClip() {
@@ -1372,10 +1466,10 @@
     function makeProjectData() {
       return {
         format: "scriptmotion3d-project",
-        version: 1,
+        version: 2,
         savedAt: new Date().toISOString(),
         script: scriptInput.value,
-        clips: state.timeline.map(seg => ({ type: seg.type, duration: seg.duration }))
+        clips: state.timeline.map(seg => ({ type: seg.type, duration: seg.duration, param: { ...(seg.param || {}) } }))
       };
     }
 
@@ -1393,7 +1487,7 @@
     }
 
     function loadProjectData(data) {
-      if (!data || data.format !== "scriptmotion3d-project" || data.version !== 1 ||
+      if (!data || data.format !== "scriptmotion3d-project" || ![1, 2].includes(data.version) ||
           typeof data.script !== "string" || !Array.isArray(data.clips) || data.clips.length < 1 || data.clips.length > 200) {
         throw new Error("Unsupported ScriptMotion project file.");
       }
@@ -1404,7 +1498,8 @@
         if (!clip || !validTypes.has(clip.type) || !Number.isFinite(duration) || duration < 0.2 || duration > 30) {
           throw new Error("Invalid action or clip duration in project file.");
         }
-        importedClips.push({ type: clip.type, duration });
+        const param = data.version === 2 ? normalizeClipParam(clip.type, clip.param) : defaultParamForType(clip.type);
+        importedClips.push({ type: clip.type, duration, param });
       }
       // The saved clip array is authoritative because the user may have edited
       // its order/contents independently of the source script.
