@@ -1,7 +1,7 @@
 # ScriptMotion 3D — Project Status
 
 **Last updated:** 2026-12-13  
-**Current Version:** v0.8.0 (Character Bar + Export Dialog)  
+**Current Version:** v0.8.1 (Character Bar + Camera Framing)  
 **Repository:** https://github.com/Totallynoone/scriptmotion3d  
 **Branch:** `main`
 
@@ -32,6 +32,7 @@ The following are present in the current source. This is source-level confirmati
 - **Export Dialog:** The header button opens one dialog with resolution, frame rate, bitrate, timeline length, an estimated file size and a progress bar. Recording starts only from “Start export” in the dialog; Escape or a backdrop click closes it. The file downloads when the recording ends, and the dialog reports the result.
 - **Video Export:** Uses `canvas.captureStream()` and `MediaRecorder`. The mime list tries WebM (VP9, VP8) first and then MP4 for browsers that cannot record WebM, such as Safari. The blob type comes from `recorder.mimeType` (fallback: the selected mime, then `video/webm`) and the file extension follows the real container (`.mp4` or `.webm`). Button, banner and toast text say “video” instead of naming a format in advance.
 - **WebGL Failure Handling:** Renderer creation is guarded. Missing WebGL, or a `webglcontextlost` event, shows a plain message in the viewport area instead of a black box; `webglcontextrestored` clears it and redraws. No exception is thrown.
+- **Camera Framing:** A “⌖ Frame” action in the camera preset bar (and the F key) fits the visible character into the view by moving only the camera. It uses the character's world bounding sphere, the camera field of view and both screen axes, keeps the current view direction, switches to free orbit, raises `controls.maxDistance` for big assets, extends `camera.far` and thins the fog for wide shots. It never touches `loadedGLB.scale` or `glbSizeSlider`. Importing a GLB frames the new model once.
 - **Character Bar:** `#modelBar` sits at the top of the editor panel, full width, and stays visible (sticky on phones). It holds Load GLB, the file status and the scale slider plus exact multiplier, so the scale stays in view while clip settings are edited. Animation Mapping (clip-to-action selects, bone axis fix, Debug Bones) is the Mapping tab / right column.
 - **Desktop Layout:** The viewport is on top. The editor panel below splits into two independent scroll areas: timeline and script on the left, Clip Settings and Animation Mapping on the right. The character bar spans both, above them.
 - **Mobile Layout:** Below 640 px the bottom panel becomes tabs (Timeline, Clip, Mapping, Script) so the viewport, script box, timeline and clip settings do not compete for height. Timeline blocks wrap into equal cells instead of scrolling sideways. Every button and select is at least 44 px tall. Pinch-zoom is enabled.
@@ -39,7 +40,7 @@ The following are present in the current source. This is source-level confirmati
 - **Empty State:** An empty script box shows a full example prompt as the placeholder and three tappable example chips that build a scene at once.
 - **Toasts:** Messages stack up to three and expire on their own instead of overlapping.
 - **Viewport Height:** `body` uses `100dvh` with a `100vh` fallback, so the newest Chrome toolbars do not cut off the bottom panel. A `ResizeObserver` and a CSS 100% canvas size keep the drawing buffer matched to the container after layout changes.
-- **Page Metadata:** Inline SVG favicon, `description`, `theme-color`, Open Graph title and description, and a quiet footer that shows v0.8.0.
+- **Page Metadata:** Inline SVG favicon, `description`, `theme-color`, Open Graph title and description, and a quiet footer that shows v0.8.1.
 
 ## 3. Critical Architecture Rules
 
@@ -105,6 +106,8 @@ Repeats are capped at 8 clips per clause and the timeline at 200 clips. A clause
 ## 5. Verification Status
 
 ### Verified in a browser (headless Chrome) on 2026-12-13, v0.8.0
+- Camera framing, v0.8.1: a GLB at scale 5.0 that overflowed the view was fully visible after pressing “⌖ Frame”, with the scale value still 5.000x. The F key framed the procedural knight. Framing from Follow Cam returned the bar to Orbit Free.
+- The phone camera bar fits on one 54 px row at 360 px wide with the four presets and Frame, and the page still has no horizontal scroll.
 - A real rigged GLB (`RobotExpressive.glb`, 464 KB, 14 embedded clips) imported through the file input. Status showed the file name, the scale control appeared, and the mapping selects listed the real clip names with Idle auto-matched.
 - Slider and number input stayed in sync at 0.35, 1.1, 2.5 and 0.35 again, and the model visibly changed size in the viewport.
 - The character bar and Clip Settings were both fully visible without scrolling at 1024 × 768 and 1280 × 800.

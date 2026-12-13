@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ScriptMotion 3D — Script-to-Animation Studio v0.8.0</title>
+  <title>ScriptMotion 3D — Script-to-Animation Studio v0.8.1</title>
   <meta name="description" content="Turn a written script into a 3D animated scene in the browser. Build a timeline, adjust each clip, and export a video." />
   <meta name="theme-color" content="#090b10" />
   <meta property="og:type" content="website" />
@@ -171,7 +171,8 @@
       /* Timeline blocks wrap into equal cells instead of scrolling sideways on a phone. */
       #timelineBlocksContainer { flex-wrap: wrap; align-content: flex-start; gap: 4px; padding: 4px; height: auto; min-height: 104px; overflow-x: hidden; }
       #timelineBlocksContainer .timeline-clip { flex: 0 0 calc(33.333% - 3px) !important; min-width: 0 !important; height: 58px; }
-      .cam-btn { flex: 1 1 45%; }
+      .cam-btn { flex: 1 1 0; min-width: 0; padding-left: 2px; padding-right: 2px; }
+      .cam-action { flex: 0 0 auto; }
     }
   </style>
 </head>
@@ -188,7 +189,7 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="whitespace-nowrap text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="hidden sm:inline text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.8.0</span>
+          <span class="hidden sm:inline text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.8.1</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -241,10 +242,12 @@
 
       <!-- Bottom-Center Camera Presets Bar -->
       <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap justify-center items-center gap-1 p-1 rounded-xl bg-slate-900/85 backdrop-blur-md border border-slate-700/70 shadow-xl w-[calc(100%-1.5rem)] sm:w-auto">
-        <button data-cam="orbit" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap bg-sky-500 text-white shadow">Orbit Free</button>
-        <button data-cam="follow" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800">Follow Cam</button>
-        <button data-cam="side" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800">Cinematic Side</button>
-        <button data-cam="closeup" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800">Close-Up</button>
+        <button data-cam="orbit" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap bg-sky-500 text-white shadow"><span class="hidden sm:inline">Orbit Free</span><span class="sm:hidden">Orbit</span></button>
+        <button data-cam="follow" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800"><span class="hidden sm:inline">Follow Cam</span><span class="sm:hidden">Follow</span></button>
+        <button data-cam="side" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800"><span class="hidden sm:inline">Cinematic Side</span><span class="sm:hidden">Side</span></button>
+        <button data-cam="closeup" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800"><span class="hidden sm:inline">Close-Up</span><span class="sm:hidden">Close</span></button>
+        <span class="mx-0.5 hidden h-5 w-px bg-slate-700 sm:block"></span>
+        <button id="frameCharacterBtn" type="button" title="Frame the character in view (F)" class="cam-action px-2.5 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 text-[11px] font-semibold whitespace-nowrap text-sky-200 transition hover:bg-sky-500/20">⌖ Frame</button>
       </div>
     </section>
 
@@ -488,7 +491,7 @@
   <!-- QUIET FOOTER -->
   <footer class="shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 border-t border-slate-800/60 text-[10px] text-slate-600">
     <span>ScriptMotion 3D · single-file studio</span>
-    <span class="font-mono">v0.8.0</span>
+    <span class="font-mono">v0.8.1</span>
   </footer>
 
   <!-- EXPORT DIALOG -->
@@ -1472,6 +1475,7 @@
           ? "Found clips: " + clipNames.join(", ")
           : "Model loaded; no animation clips were found.");
         evaluatePoseAtTime(state.currentTime);
+        frameActiveCharacter();
       }, undefined, error => {
         URL.revokeObjectURL(objectURL);
         console.error("3D model load failed:", error);
@@ -3208,6 +3212,9 @@
       } else if (event.key === "ArrowRight") {
         event.preventDefault();
         stepTimelineBy(0.2);
+      } else if (key === "f" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        frameActiveCharacter();
       } else if (event.key === "Delete") {
         if (state.selectedClipIndex >= 0) {
           event.preventDefault();
@@ -3290,15 +3297,60 @@
     });
 
     // Event Listeners: Camera Presets
-    document.querySelectorAll(".cam-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.cameraMode = btn.getAttribute("data-cam");
-        document.querySelectorAll(".cam-btn").forEach(b => {
-          b.className = "cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800";
-        });
-        btn.className = "cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap bg-sky-500 text-white shadow";
+    function setCameraPreset(name) {
+      state.cameraMode = name;
+      document.querySelectorAll(".cam-btn").forEach(b => {
+        b.className = "cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800";
       });
+      const activeBtn = document.querySelector('.cam-btn[data-cam="' + name + '"]');
+      if (activeBtn) activeBtn.className = "cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap bg-sky-500 text-white shadow";
+    }
+
+    document.querySelectorAll(".cam-btn").forEach(btn => {
+      btn.addEventListener("click", () => setCameraPreset(btn.getAttribute("data-cam")));
     });
+
+    // Frame the visible character: move the camera only. The model keeps its raw scale.
+    function frameActiveCharacter() {
+      const subject = loadedGLB || knight.root;
+      if (!subject) return;
+      const box = new THREE.Box3().setFromObject(subject);
+      if (box.isEmpty()) return;
+
+      const sphere = box.getBoundingSphere(new THREE.Sphere());
+      const center = sphere.center.clone();
+      const radius = Math.max(sphere.radius, 0.25);
+
+      // Keep the current view angle so the frame does not jump to a new side.
+      const direction = new THREE.Vector3().subVectors(camera.position, controls ? controls.target : center);
+      if (direction.lengthSq() < 1e-6) direction.set(0.8, 0.5, 1.2);
+      direction.normalize();
+
+      const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+      const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * Math.max(camera.aspect, 0.2));
+      const distance = (radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2)) * 1.15;
+
+      // A far camera needs a longer far plane, or a big asset is clipped and looks invisible.
+      camera.far = Math.max(100, distance + radius * 4);
+      camera.updateProjectionMatrix();
+      // Thin the fog for wide shots so the character does not fade into the background.
+      if (scene.fog) scene.fog.density = 0.032 * Math.min(1, 16 / Math.max(distance, 16));
+
+      setCameraPreset("orbit");
+      if (controls) {
+        // Large assets need a longer zoom range, but their scale stays untouched.
+        controls.maxDistance = Math.max(22, distance * 2);
+        controls.enabled = true;
+        controls.target.copy(center);
+        camera.position.copy(center.clone().add(direction.multiplyScalar(distance)));
+        controls.update();
+      } else {
+        camera.position.copy(center.clone().add(direction.multiplyScalar(distance)));
+        camera.lookAt(center);
+      }
+    }
+
+    document.getElementById("frameCharacterBtn").addEventListener("click", frameActiveCharacter);
 
     // Event Listeners: Toggle Props
     document.getElementById("togglePropsBtn").addEventListener("click", () => {
