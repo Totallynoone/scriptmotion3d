@@ -588,7 +588,7 @@
       glbBones: {},              // { torso, head, leftArm, leftForeArm, leftUpLeg, leftLeg, rightArm, ... }
       glbBoneRest: new Map(),    // bone -> rest-pose quaternion captured at import time
       glbOverride: false,        // true while the current action has no matching GLB clip
-      glbMap: {}                 // Manual clip mapping: { idle: "clipName"|"None", walk: ..., run: ..., attack: ... }
+      manualMap: {}               // Manual clip mapping: { idle: "clipName"|"None", walk: ..., run: ..., attack: ... }
     };
 
     // =========================================================================
@@ -1099,7 +1099,15 @@
     function playAnimation(actionName, explicitClip = null) {
       if (!glbMixer || !glbAnimationClips.length) return;
 
-      let matchedClip = explicitClip || findGLBClip(actionName);
+      // Manual mapping wins over name guessing when the user set it.
+      let matchedClip = explicitClip;
+      if (!matchedClip) {
+        const mappedName = state.manualMap && state.manualMap[actionName];
+        if (mappedName && mappedName !== "None") {
+          matchedClip = glbAnimationClips.find(clip => (clip.name || "(unnamed)") === mappedName) || null;
+        }
+      }
+      if (!matchedClip) matchedClip = findGLBClip(actionName);
 
       // Jumping is also driven by the timeline root transform. If this rig has
       // no jump animation, prefer its idle clip; otherwise return to bind pose
@@ -1319,8 +1327,8 @@
         return;
       }
 
-      const mappedChoice = state.glbMap && Object.prototype.hasOwnProperty.call(state.glbMap, segment.type)
-        ? state.glbMap[segment.type]
+      const mappedChoice = state.manualMap && Object.prototype.hasOwnProperty.call(state.manualMap, segment.type)
+        ? state.manualMap[segment.type]
         : undefined;
 
       if (mappedChoice === "None") {
@@ -1480,14 +1488,14 @@
         }
       });
 
-      state.glbMap = nextMap;
+      state.manualMap = nextMap;
     }
 
     document.querySelectorAll(".glb-map-select").forEach(select => {
       select.addEventListener("change", () => {
         const actionKey = select.getAttribute("data-action");
         if (!actionKey) return;
-        state.glbMap[actionKey] = select.value;
+        state.manualMap[actionKey] = select.value;
         activeGLBSegment = null;
         evaluatePoseAtTime(state.currentTime);
       });
@@ -1545,7 +1553,9 @@
         // Keep centering/grounding OUTSIDE the animated glTF root too.
         loadedGLBOffset = new THREE.Group();
         loadedGLBOffset.name = "ScriptMotion3D_GLB_Center_Offset";
-        loadedGLBOffset.position.set(-originalCenter.x, -originalBox.min.y, -originalCenter.z);
+        // Ignore the bounding box for height: keep the model at Y = 0. Root-motion
+        // clips can make the box min/max jump around, so do not ground by it.
+        loadedGLBOffset.position.set(-originalCenter.x, 0, -originalCenter.z);
         loadedGLBOffset.add(loadedGLBModel);
 
         loadedGLB = new THREE.Group();
@@ -1860,6 +1870,22 @@
         : -1;
       state.currentTime = Math.max(0, Math.min(state.currentTime, state.totalDuration));
       scheduleAutosave();
+    }
+
+    function moveTimelineClip(from, to) {
+      if (from === null || to === null || from === to) return;
+      if (from < 0 || from >= state.timeline.length || to < 0 || to > state.timeline.length) return;
+      pushHistory();
+      const [moved] = state.timeline.splice(from, 1);
+      state.timeline.splice(to, 0, moved);
+      if (state.selectedClipIndex === from) {
+        state.selectedClipIndex = to;
+      } else if (from < state.selectedClipIndex && to >= state.selectedClipIndex) {
+        state.selectedClipIndex -= 1;
+      } else if (from > state.selectedClipIndex && to <= state.selectedClipIndex) {
+        state.selectedClipIndex += 1;
+      }
+      refreshAfterTimelineEdit("Clip moved", state.selectedClipIndex, false);
     }
 
     function refreshAfterTimelineEdit(message, selectedIndex, seekToClip) {
@@ -2207,14 +2233,8 @@
       knight.root.rotation.y = currentPose.root.yaw;
       if (loadedGLB) {
         knight.sword.visible = false;
-        // Scale vertical pelvis displacement dynamically from the GLB's bounding-box height
-        // (normalized against the 1.8-unit reference character height and current wrapper scale).
-        const currentScale = loadedGLB.scale ? loadedGLB.scale.y : 1;
-        const effectiveHeight = Math.max(0.01, loadedGLBBaseHeight * currentScale);
-        const verticalScaleFactor = Math.min(2.5, Math.max(0.1, effectiveHeight / 1.8));
-        const verticalDelta = (currentPose.pelvisY - 0.95) * verticalScaleFactor;
-        const groundedY = Math.max(0, loadedGLBGroundOffset + verticalDelta);
-        loadedGLB.position.set(currentPose.root.x, groundedY, currentPose.root.z);
+        // Keep the imported GLB on the ground plane during playback.
+        loadedGLB.position.set(currentPose.root.x, 0, currentPose.root.z);
         loadedGLB.rotation.y = currentPose.root.yaw;
         syncGLBAnimation(currentPose.segment);
       }
@@ -2406,6 +2426,12 @@
       }
     }
 
+    let timelineDragIndex = null;
+    let timelineTouchTarget = null;
+    let timelineTouchMoved = false;
+    let timelineTouchStartX = 0;
+    let timelineTouchStartY = 0;
+
     function renderTimelineUI() {
       timelineBlocksContainer.replaceChildren();
       cueListContainer.replaceChildren();
@@ -2441,6 +2467,90 @@
             event.preventDefault();
             selectTimelineClip(idx, true);
           }
+        });
+
+        // Drag and drop reorder for the timeline clips.
+        block.draggable = true;
+        block.addEventListener("dragstart", event => {
+          timelineDragIndex = idx;
+          block.style.opacity = "0.45";
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", String(idx));
+          }
+        });
+        block.addEventListener("dragend", () => {
+          timelineDragIndex = null;
+          block.style.opacity = "";
+          timelineBlocksContainer.querySelectorAll(".timeline-clip").forEach(item => {
+            item.style.boxShadow = "";
+          });
+        });
+        block.addEventListener("dragover", event => {
+          event.preventDefault();
+          if (timelineDragIndex === null || timelineDragIndex === idx) return;
+          block.style.boxShadow = "0 0 0 2px rgba(56, 189, 248, 0.95), 0 0 12px rgba(56, 189, 248, 0.55)";
+          if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+        });
+        block.addEventListener("dragleave", () => {
+          block.style.boxShadow = "";
+        });
+        block.addEventListener("drop", event => {
+          event.preventDefault();
+          block.style.boxShadow = "";
+          const from = timelineDragIndex;
+          if (from === null || from === idx) return;
+          moveTimelineClip(from, idx);
+
+        // Touch drag support for mobile.
+        block.style.touchAction = "none";
+        block.addEventListener("touchstart", event => {
+          if (event.touches.length !== 1) return;
+          timelineDragIndex = idx;
+          timelineTouchMoved = false;
+          timelineTouchStartX = event.touches[0].clientX;
+          timelineTouchStartY = event.touches[0].clientY;
+          block.style.opacity = "0.45";
+        }, { passive: true });
+        block.addEventListener("touchmove", event => {
+          if (timelineDragIndex === null) return;
+          const touch = event.touches[0];
+          if (!timelineTouchMoved && (Math.abs(touch.clientX - timelineTouchStartX) > 8 || Math.abs(touch.clientY - timelineTouchStartY) > 8)) {
+            timelineTouchMoved = true;
+          }
+          // track start lazily
+          if (!timelineTouchMoved) return;
+          event.preventDefault();
+          timelineBlocksContainer.querySelectorAll(".timeline-clip").forEach(item => { item.style.boxShadow = ""; });
+          const hit = document.elementFromPoint(touch.clientX, touch.clientY);
+          const targetBlock = hit && hit.closest ? hit.closest(".timeline-clip") : null;
+          if (targetBlock && targetBlock !== block) {
+            targetBlock.style.boxShadow = "0 0 0 2px rgba(56, 189, 248, 0.95), 0 0 12px rgba(56, 189, 248, 0.55)";
+            const blocks = Array.from(timelineBlocksContainer.querySelectorAll(".timeline-clip"));
+            timelineTouchTarget = blocks.indexOf(targetBlock);
+          } else {
+            timelineTouchTarget = null;
+          }
+        }, { passive: false });
+        block.addEventListener("touchend", () => {
+          block.style.opacity = "";
+          timelineBlocksContainer.querySelectorAll(".timeline-clip").forEach(item => { item.style.boxShadow = ""; });
+          const from = timelineDragIndex;
+          const to = timelineTouchTarget;
+          timelineDragIndex = null;
+          if (timelineTouchMoved && from !== null && to !== null && from !== to) {
+            moveTimelineClip(from, to);
+          }
+          timelineTouchTarget = null;
+          timelineTouchMoved = false;
+        });
+        block.addEventListener("touchcancel", () => {
+          block.style.opacity = "";
+          timelineBlocksContainer.querySelectorAll(".timeline-clip").forEach(item => { item.style.boxShadow = ""; });
+          timelineDragIndex = null;
+          timelineTouchTarget = null;
+          timelineTouchMoved = false;
+        });
         });
         const heading = document.createElement("div");
         heading.className = "timeline-clip-heading flex-col gap-0.5 px-0.5";
@@ -3444,7 +3554,17 @@
       if (box.isEmpty()) return;
 
       const sphere = box.getBoundingSphere(new THREE.Sphere());
-      const center = sphere.center.clone();
+      // Focus on the torso, not the bounding-box center, so root motion does not
+      // throw the camera target around.
+      let center;
+      if (loadedGLB && state.glbBones && state.glbBones.torso) {
+        center = new THREE.Vector3();
+        state.glbBones.torso.getWorldPosition(center);
+      } else if (loadedGLB) {
+        center = new THREE.Vector3(loadedGLB.position.x, Math.max(loadedGLBBaseHeight * 0.5, 0.8), loadedGLB.position.z);
+      } else {
+        center = sphere.center.clone();
+      }
       const radius = Math.max(sphere.radius, 0.25);
 
       // Keep the current view angle so the frame does not jump to a new side.
