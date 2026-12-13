@@ -262,6 +262,40 @@
           </div>
         </div>
 
+        <!-- Manual Animation Mapping Section (shown when a GLB is loaded) -->
+        <div id="glbAnimationMappingSection" class="hidden rounded-xl border border-sky-500/25 bg-sky-500/5 p-3">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">Animation Mapping</span>
+            <span class="text-[10px] text-slate-400">Map actions to GLB clips or bone override</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Idle Action</span>
+              <select id="glbMapIdle" data-action="idle" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Walk Action</span>
+              <select id="glbMapWalk" data-action="walk" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Run Action</span>
+              <select id="glbMapRun" data-action="run" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Attack Action</span>
+              <select id="glbMapAttack" data-action="attack" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-[11px] text-slate-400 leading-tight">
             Keywords: <span class="text-slate-300 font-mono">walk, run, turn left/right, jump, crouch/notice, draw, attack/slash, wave, idle</span>
@@ -350,7 +384,8 @@
       // GLB procedural bone override (see "Procedural bone override" in section 5)
       glbBones: {},              // { torso, head, leftArm, leftForeArm, leftUpLeg, leftLeg, rightArm, ... }
       glbBoneRest: new Map(),    // bone -> rest-pose quaternion captured at import time
-      glbOverride: false         // true while the current action has no matching GLB clip
+      glbOverride: false,        // true while the current action has no matching GLB clip
+      glbMap: {}                 // Manual clip mapping: { idle: "clipName"|"None", walk: ..., run: ..., attack: ... }
     };
 
     // =========================================================================
@@ -667,6 +702,7 @@
     let loadedGLBModel = null; // Actual imported glTF scene controlled by AnimationMixer.
     let loadedGLBOffset = null; // Stable centering/grounding pivot outside animated root.
     let loadedGLBGroundOffset = 0;
+    let loadedGLBBaseHeight = 1.8; // Unscaled bounding-box height (knight height ~1.8 units)
     let glbMixer = null;
     let glbAnimationClips = [];
     let activeGLBAction = null;
@@ -706,10 +742,10 @@
       return partial || null;
     }
 
-    function playAnimation(actionName) {
+    function playAnimation(actionName, explicitClip = null) {
       if (!glbMixer || !glbAnimationClips.length) return;
 
-      let matchedClip = findGLBClip(actionName);
+      let matchedClip = explicitClip || findGLBClip(actionName);
 
       // Jumping is also driven by the timeline root transform. If this rig has
       // no jump animation, prefer its idle clip; otherwise return to bind pose
@@ -888,6 +924,35 @@
     function syncGLBAnimation(segment) {
       if (!glbMixer || !loadedGLB || !segment || activeGLBSegment === segment) return;
 
+      const mappedChoice = state.glbMap && Object.prototype.hasOwnProperty.call(state.glbMap, segment.type)
+        ? state.glbMap[segment.type]
+        : undefined;
+
+      if (mappedChoice === "None") {
+        // User explicitly mapped this action to procedural bone override.
+        glbMixer.stopAllAction();
+        activeGLBAction = null;
+        resetGLBBonesToRest();
+        state.glbOverride = true;
+        if (!Object.keys(state.glbBones).length) {
+          showToast("Bone override selected, but no recognizable bones were found in this GLB.");
+        }
+        activeGLBSegment = segment;
+        return;
+      }
+
+      if (typeof mappedChoice === "string" && mappedChoice.length > 0) {
+        const mappedClip = glbAnimationClips.find(clip => (clip.name || "(unnamed)") === mappedChoice);
+        if (mappedClip) {
+          if (state.glbOverride) resetGLBBonesToRest();
+          state.glbOverride = false;
+          playAnimation(segment.type, mappedClip);
+          activeGLBSegment = segment;
+          return;
+        }
+      }
+
+      // Fallback to automatic name-matching heuristic when unmapped.
       if (findGLBClip(segment.type)) {
         // The GLB has a real clip for this action: hand the skeleton back to the mixer.
         if (state.glbOverride) resetGLBBonesToRest();
@@ -898,6 +963,7 @@
         // and let evaluatePoseAtTime() drive the mapped bones procedurally.
         glbMixer.stopAllAction();
         activeGLBAction = null;
+        resetGLBBonesToRest();
         state.glbOverride = true;
         if (!Object.keys(state.glbBones).length) {
           showToast("No clip for this action and no recognizable bones in this GLB.");
@@ -928,25 +994,123 @@
       return true;
     }
 
+    function disposeMaterialTextures(material) {
+      if (!material) return;
+      const textureKeys = [
+        "map", "alphaMap", "aoMap", "bumpMap", "displacementMap",        "emissiveMap", "envMap", "lightMap", "metalnessMap",
+        "normalMap", "roughnessMap", "specularMap", "gradientMap"
+      ];
+      for (const key of textureKeys) {
+        if (material[key] && typeof material[key].dispose === "function") {
+          material[key].dispose();
+        }
+      }
+      if (typeof material.dispose === "function") {
+        material.dispose();
+      }
+    }
+
+    function disposeLoadedGLBResources() {
+      if (glbMixer) {
+        glbMixer.stopAllAction();
+        if (loadedGLBModel) {
+          glbMixer.uncacheRoot(loadedGLBModel);
+        }
+        glbMixer = null;
+      }
+      if (loadedGLBModel) {
+        const disposedGeometries = new Set();
+        const disposedMaterials = new Set();
+        loadedGLBModel.traverse(obj => {
+          if (obj.geometry && !disposedGeometries.has(obj.geometry)) {
+            disposedGeometries.add(obj.geometry);
+            obj.geometry.dispose();
+          }
+          if (obj.material) {
+            const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const mat of materials) {
+              if (mat && !disposedMaterials.has(mat)) {
+                disposedMaterials.add(mat);
+                disposeMaterialTextures(mat);
+              }
+            }
+          }
+        });
+      }
+      if (loadedGLB) {
+        worldRoot.remove(loadedGLB);
+      }
+      loadedGLB = null;
+      loadedGLBModel = null;
+      loadedGLBOffset = null;
+      activeGLBAction = null;
+      activeGLBSegment = null;
+    }
+
+    function populateAnimationMappingUI(clips) {
+      const mappingSection = document.getElementById("glbAnimationMappingSection");
+      if (!mappingSection) return;
+      mappingSection.classList.remove("hidden");
+
+      const selects = mappingSection.querySelectorAll(".glb-map-select");
+      const nextMap = {};
+
+      selects.forEach(select => {
+        const actionKey = select.getAttribute("data-action");
+        select.replaceChildren();
+
+        const noneOpt = document.createElement("option");
+        noneOpt.value = "None";
+        noneOpt.textContent = "[None - Use Bone Override]";
+        select.appendChild(noneOpt);
+
+        clips.forEach(clip => {
+          const clipLabel = clip.name || "(unnamed)";
+          const opt = document.createElement("option");
+          opt.value = clipLabel;
+          opt.textContent = clipLabel;
+          select.appendChild(opt);
+        });
+
+        // Default selection to auto-matched clip if present, otherwise "None"
+        const autoMatch = findGLBClip(actionKey);
+        const defaultValue = autoMatch ? (autoMatch.name || "(unnamed)") : "None";
+        select.value = defaultValue;
+        if (actionKey) {
+          nextMap[actionKey] = defaultValue;
+        }
+      });
+
+      state.glbMap = nextMap;
+    }
+
+    document.querySelectorAll(".glb-map-select").forEach(select => {
+      select.addEventListener("change", () => {
+        const actionKey = select.getAttribute("data-action");
+        if (!actionKey) return;
+        state.glbMap[actionKey] = select.value;
+        activeGLBSegment = null;
+        evaluatePoseAtTime(state.currentTime);
+      });
+    });
+
     function loadGLBFile(file) {
       if (!file) return;
       const objectURL = URL.createObjectURL(file);
       glbLoader.load(objectURL, gltf => {
         URL.revokeObjectURL(objectURL);
-        if (loadedGLB) {
-          worldRoot.remove(loadedGLB);
-          if (glbMixer) glbMixer.stopAllAction();
-        }
+        disposeLoadedGLBResources();
 
         loadedGLBModel = gltf.scene;
         loadedGLBModel.rotation.set(0, 0, 0);
         loadedGLBModel.position.set(0, 0, 0);
         loadedGLBModel.updateMatrixWorld(true);
 
-        // Bounds are used only to preserve centering and ground placement.
-        // No bounding-box height is measured or used in the scale calculation.
+        // Compute bounding box for centering, ground placement, and vertical motion scaling.
         const originalBox = new THREE.Box3().setFromObject(loadedGLBModel);
         const originalCenter = originalBox.getCenter(new THREE.Vector3());
+        const boxSize = originalBox.getSize(new THREE.Vector3());
+        loadedGLBBaseHeight = Number.isFinite(boxSize.y) && boxSize.y > 0.0001 ? boxSize.y : 1.8;
 
         // Keep centering/grounding OUTSIDE the animated glTF root too.
         loadedGLBOffset = new THREE.Group();
@@ -980,6 +1144,8 @@
         mapGLBBones(loadedGLBModel);
 
         glbAnimationClips = gltf.animations || [];
+        populateAnimationMappingUI(glbAnimationClips);
+
         // Keep the mixer rooted at the actual glTF scene. The wrapper is only
         // responsible for stable world-space scale and placement.
         glbMixer = new THREE.AnimationMixer(loadedGLBModel);
@@ -1570,7 +1736,14 @@
       knight.root.rotation.y = currentPose.root.yaw;
       if (loadedGLB) {
         knight.sword.visible = false;
-        loadedGLB.position.set(currentPose.root.x, loadedGLBGroundOffset + (currentPose.pelvisY - 0.95), currentPose.root.z);
+        // Scale vertical pelvis displacement dynamically from the GLB's bounding-box height
+        // (normalized against the 1.8-unit reference character height and current wrapper scale).
+        const currentScale = loadedGLB.scale ? loadedGLB.scale.y : 1;
+        const effectiveHeight = Math.max(0.01, loadedGLBBaseHeight * currentScale);
+        const verticalScaleFactor = Math.min(2.5, Math.max(0.1, effectiveHeight / 1.8));
+        const verticalDelta = (currentPose.pelvisY - 0.95) * verticalScaleFactor;
+        const groundedY = Math.max(0, loadedGLBGroundOffset + verticalDelta);
+        loadedGLB.position.set(currentPose.root.x, groundedY, currentPose.root.z);
         loadedGLB.rotation.y = currentPose.root.yaw;
         syncGLBAnimation(currentPose.segment);
       }
@@ -1823,8 +1996,7 @@
         const pill = document.createElement("button");
         pill.type = "button";
         pill.className = "px-2.5 py-1 rounded-lg text-[11px] font-medium border flex items-center gap-1.5 transition hover:brightness-110 " +
-          seg.badge + (selected ? " ring-2 ring-sky-400" : "");
-        const number = document.createElement("span");
+          seg.badge + (selected ? " ring-2 ring-sky-400" : "");        const number = document.createElement("span");
         number.className = "font-mono opacity-75";
         number.textContent = (idx + 1) + ".";
         const name = document.createElement("span");
@@ -2028,16 +2200,142 @@
     // Event Listeners: Script Presets & Generate
     const scriptInput = document.getElementById("scriptInput");
 
-    const AI_COMPILER_SYSTEM_PROMPT = `You are an animation compiler. Convert the user's script into a JSON array of clips.
-Available actions: idle, walk, walkBack, run, turnLeft, turnRight, jump, jumpBack, crouch, draw, attack, wave.
-Each clip must follow this schema: { "type": "walk", "duration": 1.5, "param": { "distance": 2.0 } }
-- If the user says "walk backwards", "walk backward", "runs back", "run backwards", or similar non-jumping backward movement, use "walkBack". Never use "jumpBack" unless the user explicitly says to jump backward.
-- If the user says "jump backwards", use "jumpBack".
-- "walk slowly" means duration 2.5.
-- "run fast" means duration 1.0.
-- If the user mentions "dummy", use distance 3.0 on the relevant movement clip.
-- Use only the listed action types. Include duration and param on every clip; use an empty param object when an action has no parameters.
-- Return ONLY a valid JSON array. No markdown, no explanations.`;
+    // =========================================================================
+    // MCP-STYLE TOOL REGISTRY
+    // The AI "Director" never writes a timeline directly. It can only change the
+    // timeline by calling these tools, one step at a time.
+    // =========================================================================
+    const AI_MAX_TOOL_CALLS = 120;  // hard cap on tool calls executed per AI reply
+    const AI_MAX_REACT_STEPS = 2;   // step 1: plan + act; step 2 (only if a call failed): observe + correct
+
+    const CLIP_TYPE_ALIASES = {
+      slash: "attack", strike: "attack", swing: "attack", fight: "attack",
+      notice: "crouch", duck: "crouch", sneak: "crouch",
+      equip: "draw", unsheathe: "draw",
+      stand: "idle", wait: "idle",
+      greet: "wave", salute: "wave",
+      sprint: "run", leap: "jump"
+    };
+
+    function resolveClipType(rawType) {
+      const key = String(rawType === undefined || rawType === null ? "" : rawType).toLowerCase().replace(/[^a-z]/g, "");
+      for (const type of Object.keys(ACTION_META)) {
+        if (type.toLowerCase() === key) return type;
+      }
+      if (Object.prototype.hasOwnProperty.call(CLIP_TYPE_ALIASES, key)) return CLIP_TYPE_ALIASES[key];
+      throw new Error('Unknown clip type "' + rawType + '". Valid types: ' + Object.keys(ACTION_META).join(", ") + ".");
+    }
+
+    // Optional numeric tool argument: undefined when absent, clamped when present, error when not a number.
+    function optionalNumber(value, name, min, max) {
+      if (value === undefined || value === null || value === "") return undefined;
+      const number = Number(value);
+      if (!Number.isFinite(number)) throw new Error(name + " must be a number.");
+      return Math.max(min, Math.min(max, number));
+    }
+
+    const ToolRegistry = {
+      clear_timeline: {
+        signature: "",
+        description: "Empty the timeline. Call this first so the new scene starts from a clean slate.",
+        execute() {
+          state.timeline = [];
+          state.selectedClipIndex = -1;
+          state.currentTime = 0;
+          recalculateTimeline();
+          renderTimelineUI();
+          return "Timeline cleared.";
+        }
+      },
+
+      add_clip: {
+        signature: "type, duration?, distance?, height?",
+        description: "Append ONE clip to the end of the timeline. type is one of: " + Object.keys(ACTION_META).join(", ") +
+          ". duration is in seconds (0.2-30). distance (0.5-5) only matters for walk, walkBack, run, jump, jumpBack. " +
+          "height (0.5-2.5) only matters for jump and jumpBack. Omitted values use sensible defaults.",
+        execute(args = {}) {
+          if (state.timeline.length >= 200) throw new Error("Timeline limit of 200 clips reached.");
+          const type = resolveClipType(args.type);
+          const meta = ACTION_META[type];
+          const duration = optionalNumber(args.duration, "duration", 0.2, 30);
+          const distance = optionalNumber(args.distance, "distance", 0.5, 5);
+          const height = optionalNumber(args.height, "height", 0.5, 2.5);
+          const rawParam = {};
+          if (distance !== undefined) rawParam.distance = distance;
+          if (height !== undefined) rawParam.height = height;
+          const clip = {
+            type,
+            duration: duration === undefined ? meta.duration : duration,
+            param: normalizeClipParam(type, rawParam)
+          };
+          state.timeline.push(clip);
+          try {
+            recalculateTimeline();
+          } catch (error) {
+            state.timeline.pop();
+            recalculateTimeline();
+            throw error;
+          }
+          renderTimelineUI();
+          const p = clip.param;
+          return "Added clip " + state.timeline.length + ": " + meta.label + " " + clip.duration.toFixed(1) + "s" +
+            (p.distance !== undefined ? ", distance " + p.distance.toFixed(1) : "") +
+            (p.height !== undefined ? ", height " + p.height.toFixed(1) : "") + ".";
+        }
+      },
+
+      read_timeline: {
+        signature: "",
+        description: 'Return a one-line summary of the current timeline, for example "Walk 1.5s, Attack 1.0s", so you can verify your work.',
+        execute() {
+          if (!state.timeline.length) return "Timeline is empty.";
+          return state.timeline.map(clip => clip.label + " " + clip.duration.toFixed(1) + "s").join(", ");
+        }
+      },
+
+      set_glb_scale: {
+        signature: "multiplier",
+        description: "Set the imported GLB character's scale multiplier (0.001-5). Use only when the script explicitly asks to resize the character.",
+        execute(args = {}) {
+          const multiplier = optionalNumber(args.multiplier, "multiplier", 0.001, 5);
+          if (multiplier === undefined) throw new Error("multiplier is required.");
+          const slider = document.getElementById("glbSizeSlider");
+          const input = document.getElementById("glbSizeInput");
+          slider.value = String(multiplier);
+          if (input) input.value = String(multiplier);
+          const applied = updateImportedModelScale();
+          return "GLB scale set to " + Number(slider.value).toFixed(3) + "x" +
+            (applied ? "." : " (it will apply when a GLB is imported).");
+        }
+      }
+    };
+
+    function buildDirectorPrompt() {
+      const toolLines = Object.keys(ToolRegistry).map(name =>
+        "- " + name + "(" + ToolRegistry[name].signature + "): " + ToolRegistry[name].description);
+      return [
+        "You are the Director of a 3D animation studio. You hold a clipboard: the animation timeline.",
+        "You cannot write the timeline yourself. You can only change the clipboard by calling tools, step by step.",
+        "",
+        "TOOLS",
+        toolLines.join("\n"),
+        "",
+        "OUTPUT FORMAT (strict)",
+        'Reply with ONLY a JSON array of tool calls, in the order they should run. Each element is { "tool": "<tool name>", "args": { ... } }.',
+        'Example: [{ "tool": "clear_timeline", "args": {} }, { "tool": "add_clip", "args": { "type": "walk", "duration": 2.0, "distance": 2.0 } }, { "tool": "add_clip", "args": { "type": "attack", "duration": 1.0 } }, { "tool": "read_timeline", "args": {} }]',
+        "Do NOT output a raw timeline. Do NOT output markdown, code fences, comments or explanations. Use the tools.",
+        "",
+        "DIRECTING RULES",
+        "- Start with clear_timeline, then call add_clip once per action, in the order the script describes them.",
+        '- Backward movement: "walk/run backwards" is type "walkBack". "jump back/backwards" is type "jumpBack". Never use jumpBack unless the script says to jump backward.',
+        '- "walk slowly": duration 2.5. "run fast": duration 1.0. "jump high": height 2.0 to 2.5.',
+        "- The target dummy stands about 4.8 units ahead of the start position. When the character moves toward the dummy, use distance 3.0 so it ends within sword range.",
+        "- You may finish with read_timeline to check the result.",
+        "- Only call set_glb_scale if the script explicitly asks to resize the character."
+      ].join("\n");
+    }
+
+    const AI_COMPILER_SYSTEM_PROMPT = buildDirectorPrompt();
 
     function extractAIResponseText(response) {
       const content = response && response.message
@@ -2052,27 +2350,153 @@ Each clip must follow this schema: { "type": "walk", "duration": 1.5, "param": {
       throw new Error("The AI returned an empty or unsupported response.");
     }
 
-    function validateAIClipArray(responseText) {
-      // The compiler contract is JSON-only; malformed or fenced output falls back safely.
-      const parsed = JSON.parse(responseText);
-      if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 200) {
-        throw new Error("AI output must be a JSON array containing 1–200 clips.");
+    // Parse the model's reply into a list of tool calls (tolerates code fences and surrounding prose).
+    function parseToolCalls(responseText, allowEmpty) {
+      let body = String(responseText || "").trim();
+
+      // 1. If the reply contains a fenced markdown block (```json ... ``` or ``` ... ```), extract its contents.
+      const fencedMatch = body.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fencedMatch && fencedMatch[1]) {
+        body = fencedMatch[1].trim();
+      } else {
+        body = body.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
       }
-      const validTypes = new Set(Object.keys(ACTION_META));
-      return parsed.map((clip, index) => {
-        if (!clip || typeof clip !== "object" || Array.isArray(clip) || !validTypes.has(clip.type)) {
-          throw new Error("AI returned an invalid action at clip " + (index + 1) + ".");
+
+      // Helper: scan balanced JSON array/object candidates starting at the first '[' or '{'
+      function extractBalancedJSON(text) {
+        for (let start = 0; start < text.length; start++) {
+          const openCh = text[start];
+          if (openCh !== "[" && openCh !== "{") continue;
+          const closeCh = openCh === "[" ? "]" : "}";
+          let depth = 0;
+          let inString = false;
+          let escapeNext = false;
+
+          for (let i = start; i < text.length; i++) {
+            const ch = text[i];
+            if (escapeNext) {
+              escapeNext = false;
+              continue;
+            }
+            if (ch === "\\" && inString) {
+              escapeNext = true;
+              continue;
+            }
+            if (ch === '"') {
+              inString = !inString;
+              continue;
+            }
+            if (inString) continue;
+            if (ch === openCh) depth++;
+            else if (ch === closeCh) {
+              depth--;
+              if (depth === 0) {
+                const candidate = text.slice(start, i + 1);
+                try {
+                  return JSON.parse(candidate);
+                } catch (_err) {
+                  // Not valid JSON (e.g. conversational '[note]'); keep scanning
+                  break;
+                }
+              }
+            }
+          }
         }
-        const duration = Number(clip.duration);
-        if (!Number.isFinite(duration) || duration < 0.2 || duration > 30) {
-          throw new Error("AI returned an invalid duration at clip " + (index + 1) + ".");
+        return undefined;
+      }
+
+      let parsed;
+      try {
+        parsed = JSON.parse(body);
+      } catch (_error) {
+        parsed = extractBalancedJSON(body);
+        if (parsed === undefined) {
+          throw new Error("AI did not return a valid JSON array or object of tool calls.");
         }
-        const param = normalizeClipParam(clip.type, clip.param);
-        return { type: clip.type, duration, param };
-      });
+      }
+
+      if (parsed && !Array.isArray(parsed)) {
+        if (Array.isArray(parsed.tool_calls)) parsed = parsed.tool_calls;
+        else if (Array.isArray(parsed.calls)) parsed = parsed.calls;
+        else if (typeof parsed.tool === "string") parsed = [parsed];
+      }
+      if (!Array.isArray(parsed)) throw new Error("AI output was not a list of tool calls.");
+      if (!parsed.length && !allowEmpty) throw new Error("AI returned no tool calls.");
+      return parsed.slice(0, AI_MAX_TOOL_CALLS);
     }
 
-    function renderAICompilationDiagnostics(clipCount) {
+    // Run tool calls in order. A bad call (unknown tool, bad arguments) is caught,
+    // recorded as an observation, and skipped; the rest of the sequence still runs.
+    function executeToolCalls(calls) {
+      const observations = [];
+      let succeeded = 0;
+      let failed = 0;
+      let firstError = "";
+      calls.forEach((call, index) => {
+        const name = call && typeof call === "object" ? call.tool : undefined;
+        try {
+          if (typeof name !== "string" || !Object.prototype.hasOwnProperty.call(ToolRegistry, name)) {
+            throw new Error('Unknown tool "' + name + '". Available tools: ' + Object.keys(ToolRegistry).join(", ") + ".");
+          }
+          const rawArgs = call.args !== undefined ? call.args : (call.arguments !== undefined ? call.arguments : call.parameters);
+          const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {};
+          const result = ToolRegistry[name].execute(args);
+          succeeded++;
+          observations.push((index + 1) + ". " + name + " -> OK: " + result);
+        } catch (error) {
+          failed++;
+          const message = error && error.message ? error.message : String(error);
+          if (!firstError) firstError = message;
+          observations.push((index + 1) + ". " + String(name) + " -> ERROR: " + message);
+        }
+      });
+      return { observations, succeeded, failed, firstError };
+    }
+
+    // ReAct loop: Reason (model plans tool calls) -> Act (execute them) -> Observe (results go back
+    // to the model only if something failed) -> Act again with corrections. Bounded by AI_MAX_REACT_STEPS.
+    async function runToolCallingAI(script) {
+      const messages = [
+        { role: "system", content: AI_COMPILER_SYSTEM_PROMPT },
+        { role: "user", content: script }
+      ];
+      const outcome = { steps: 0, toolCalls: 0, failed: 0, firstError: "", firstPassFailed: 0 };
+      for (let step = 1; step <= AI_MAX_REACT_STEPS; step++) {
+        let run;
+        let replyText;
+        try {
+          const response = await puter.ai.chat(messages, { normalize: true });
+          replyText = extractAIResponseText(response);
+          run = executeToolCalls(parseToolCalls(replyText, step > 1));
+        } catch (error) {
+          if (step === 1) throw error; // nothing usable yet: the caller falls back to the regex parser
+          console.warn("AI correction step failed; keeping the step-1 timeline:", error);
+          break;
+        }
+        outcome.steps = step;
+        outcome.toolCalls += run.succeeded + run.failed;
+        outcome.failed = run.failed;
+        outcome.firstError = run.firstError;
+        if (step === 1) outcome.firstPassFailed = run.failed;
+        if (!run.failed || step === AI_MAX_REACT_STEPS) break;
+
+        messages.push({ role: "assistant", content: replyText });
+        messages.push({
+          role: "user",
+          content: [
+            "Observations from your tool calls:",
+            run.observations.join("\n"),
+            "Current timeline: " + ToolRegistry.read_timeline.execute({}),
+            "Some calls failed. Reply with ONLY a JSON array of tool calls that fixes them.",
+            "If a missing clip belongs in the middle, call clear_timeline and rebuild the whole sequence; otherwise send only the missing calls.",
+            "If nothing needs fixing reply with []."
+          ].join("\n")
+        });
+      }
+      return outcome;
+    }
+
+    function renderAICompilationDiagnostics(clipCount, toolCallCount) {
       const output = document.getElementById("parserOutput");
       if (!output) return;
       output.replaceChildren();
@@ -2081,7 +2505,8 @@ Each clip must follow this schema: { "type": "walk", "duration": 1.5, "param": {
       heading.textContent = "AI compiler";
       const note = document.createElement("span");
       note.className = "inline-flex items-center rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[10px] text-violet-200";
-      note.textContent = "Compiled " + clipCount + " clip" + (clipCount === 1 ? "" : "s") + " with AI";
+      note.textContent = "Director built " + clipCount + " clip" + (clipCount === 1 ? "" : "s") +
+        (toolCallCount ? " via " + toolCallCount + " tool call" + (toolCallCount === 1 ? "" : "s") : "");
       output.append(heading, note);
     }
 
@@ -2096,37 +2521,40 @@ Each clip must follow this schema: { "type": "walk", "duration": 1.5, "param": {
       }
 
       button.disabled = true;
-      buttonText.textContent = "Thinking... ✨";
+      buttonText.textContent = "Directing... ✨";
       try {
         if (!window.puter || !puter.ai || typeof puter.ai.chat !== "function") {
           throw new Error("Puter.js did not load. Check your internet connection.");
         }
 
-        const response = await puter.ai.chat([
-          { role: "system", content: AI_COMPILER_SYSTEM_PROMPT },
-          { role: "user", content: script }
-        ], { normalize: true });
+        state.isPlaying = false;
+        updatePlayPauseUI();
+        const outcome = await runToolCallingAI(script);
+        if (!state.timeline.length) throw new Error("The AI's tool calls produced no clips.");
 
-        const responseText = extractAIResponseText(response);
-        const clips = validateAIClipArray(responseText);
-
-        state.timeline = clips;
         state.selectedClipIndex = 0;
         state.currentTime = 0;
-        state.isPlaying = false;
         recalculateTimeline();
         renderTimelineUI();
         evaluatePoseAtTime(0);
-        renderAICompilationDiagnostics(clips.length);
+        renderAICompilationDiagnostics(state.timeline.length, outcome.toolCalls);
         state.isPlaying = true;
         updatePlayPauseUI();
-        showToast("AI generated " + clips.length + " timeline clips.");
+
+        const clipLabel = state.timeline.length + " clip" + (state.timeline.length === 1 ? "" : "s");
+        if (outcome.failed) {
+          showToast("AI tool error: " + outcome.firstError + " (" + outcome.failed + " call" + (outcome.failed === 1 ? "" : "s") + " skipped, " + clipLabel + " built)");
+        } else if (outcome.firstPassFailed) {
+          showToast("AI fixed " + outcome.firstPassFailed + " bad tool call" + (outcome.firstPassFailed === 1 ? "" : "s") + " and built " + clipLabel + ".");
+        } else {
+          showToast("AI Director built " + clipLabel + " with " + outcome.toolCalls + " tool calls.");
+        }
       } catch (error) {
-        console.warn("AI scene compilation failed; using regex fallback:", error);
+        console.warn("AI tool-calling failed; using regex fallback:", error);
         buildTimelineFromScript(script);
         state.isPlaying = true;
         updatePlayPauseUI();
-        showToast("AI unavailable — generated scene with the offline parser.");
+        showToast("AI tool calls failed — generated scene with the offline parser.");
       } finally {
         button.disabled = false;
         buttonText.textContent = "Generate with AI ✨";
