@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ScriptMotion 3D — Script-to-Animation Studio v0.8.1</title>
+  <title>ScriptMotion 3D — Script-to-Animation Studio v0.8.2</title>
   <meta name="description" content="Turn a written script into a 3D animated scene in the browser. Build a timeline, adjust each clip, and export a video." />
   <meta name="theme-color" content="#090b10" />
   <meta property="og:type" content="website" />
@@ -189,7 +189,7 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="whitespace-nowrap text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="hidden sm:inline text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.8.1</span>
+          <span class="hidden sm:inline text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.8.2</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -491,7 +491,7 @@
   <!-- QUIET FOOTER -->
   <footer class="shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 border-t border-slate-800/60 text-[10px] text-slate-600">
     <span>ScriptMotion 3D · single-file studio</span>
-    <span class="font-mono">v0.8.1</span>
+    <span class="font-mono">v0.8.2</span>
   </footer>
 
   <!-- EXPORT DIALOG -->
@@ -675,6 +675,7 @@
     keyLight.shadow.camera.bottom = -d;
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
+    scene.add(keyLight.target);
 
     const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
     rimLight.position.set(-6, 5, -6);
@@ -687,14 +688,105 @@
       roughness: 0.85,
       metalness: 0.15
     });
+    // The grid sits on the floor. Push the floor back in depth so the lines
+    // stay visible when a big scene forces a long camera far plane.
+    floorMat.polygonOffset = true;
+    floorMat.polygonOffsetFactor = 1;
+    floorMat.polygonOffsetUnits = 1;
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.receiveShadow = true;
     worldRoot.add(floorMesh);
 
-    const gridHelper = new THREE.GridHelper(32, 32, 0x263449, 0x151d2b);
+    let gridHelper = new THREE.GridHelper(32, 32, 0x3c5678, 0x28405c);
     gridHelper.position.y = 0.002;
     worldRoot.add(gridHelper);
+
+    // Ground, grid and shadow coverage follow the visible character size.
+    // The model scale is never touched here; only the studio floor and lights grow.
+    let groundCoverageUsesGLB = false;
+    let groundCoverageKey = "";
+
+    function updateGroundCoverage() {
+      const subject = loadedGLB || knight.root;
+      let radius = 4;
+      let centerX = 0;
+      let centerZ = 0;
+      let topY = 1.8;
+      if (subject) {
+        const box = new THREE.Box3().setFromObject(subject);
+        if (!box.isEmpty()) {
+          const sphere = box.getBoundingSphere(new THREE.Sphere());
+          radius = Math.max(sphere.radius, 1);
+          centerX = sphere.center.x;
+          centerZ = sphere.center.z;
+          topY = Math.max(box.max.y, 0.5);
+        }
+      }
+
+      // Cover the whole floor area the current camera can see, not only the
+      // character's footprint. A huge model pulls the camera far back.
+      const camDistance = controls ? camera.position.distanceTo(controls.target) : 20;
+      const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+      const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * Math.max(camera.aspect, 0.2));
+      const viewHalfSpan = camDistance * Math.tan(horizontalFov / 2) * 1.6;
+      const reach = Math.max(16, radius * 3, viewHalfSpan);
+      const key = [reach.toFixed(1), centerX.toFixed(1), centerZ.toFixed(1)].join("|");
+      if (key === groundCoverageKey) return;
+      groundCoverageKey = key;
+      groundCoverageUsesGLB = Boolean(loadedGLB);
+
+      // Floor: one plane, scaled so it always runs past the grid edge.
+      const floorSize = reach * 2.4;
+      floorMesh.position.set(centerX, 0, centerZ);
+      floorMesh.scale.set(floorSize / 50, floorSize / 50, 1);
+
+      // Grid: rebuild so the cells stay readable and the grid never runs out
+      // before the floor edge. The cell size grows on very wide shots.
+      const gridSize = Math.ceil((reach * 2) / 2) * 2;
+      // Big views double the cell size instead of drawing hundreds of fine lines.
+      const cellSize = Math.max(1, Math.pow(2, Math.ceil(Math.log2(Math.max(gridSize / 120, 1)))));
+      const divisions = Math.max(8, Math.round(gridSize / cellSize));
+      const nextGrid = new THREE.GridHelper(gridSize, divisions, 0x3c5678, 0x28405c);
+      nextGrid.position.set(centerX, Math.max(0.002, reach * 0.001), centerZ);
+      worldRoot.remove(gridHelper);
+      if (gridHelper.geometry) gridHelper.geometry.dispose();
+      if (gridHelper.material) gridHelper.material.dispose();
+      gridHelper = nextGrid;
+      worldRoot.add(gridHelper);
+
+      // Shadow: fit the whole character, even when the raw scale makes it huge.
+      const shadowExtent = Math.max(9, radius * 1.6 + 3);
+      const lightDistance = Math.max(16, radius * 2.6 + 8);
+      const lightDir = new THREE.Vector3(6, 10, 6).normalize();
+      keyLight.position.set(centerX + lightDir.x * lightDistance, lightDir.y * lightDistance, centerZ + lightDir.z * lightDistance);
+      keyLight.target.position.set(centerX, Math.min(topY * 0.5, radius), centerZ);
+      keyLight.target.updateMatrixWorld(true);
+      const shadowCam = keyLight.shadow.camera;
+      shadowCam.left = -shadowExtent;
+      shadowCam.right = shadowExtent;
+      shadowCam.top = shadowExtent;
+      shadowCam.bottom = -shadowExtent;
+      // Tight depth range keeps the shadow crisp when the light sits far away.
+      shadowCam.near = Math.max(0.5, lightDistance - radius * 1.7);
+      shadowCam.far = lightDistance + radius * 1.7 + 4;
+      shadowCam.updateProjectionMatrix();
+      keyLight.shadow.normalBias = 0.02 * (shadowExtent / 9);
+      // Keep the shadow map sharp on big scenes.
+      const mapSize = shadowExtent > 18 ? 2048 : 1024;
+      if (keyLight.shadow.mapSize.x !== mapSize) {
+        keyLight.shadow.mapSize.set(mapSize, mapSize);
+        if (keyLight.shadow.map) {
+          keyLight.shadow.map.dispose();
+          keyLight.shadow.map = null;
+        }
+      }
+
+      // Keep the whole floor inside the far plane, then fade its edge into the fog.
+      camera.far = Math.max(camera.far, camDistance + floorSize * 1.35);
+      camera.updateProjectionMatrix();
+      if (scene.fog) scene.fog.density = 0.032 * Math.min(1, 30 / Math.max(reach, 30));
+    }
 
     // =========================================================================
     // 4. SCENE PROPS (RUINED PILLARS & ENEMY TARGET DUMMY)
@@ -946,6 +1038,9 @@
     let activeGLBAction = null;
     let activeGLBSegment = null;
     const glbLoader = new THREE.GLTFLoader();
+
+    // Size the studio floor, grid and shadow for the knight that is on stage now.
+    updateGroundCoverage();
 
     function findGLBClip(actionName) {
       if (!glbAnimationClips.length) return null;
@@ -1269,6 +1364,9 @@
       }
       const sizeLabel = document.getElementById("glbSizeValue");
       if (sizeLabel) sizeLabel.textContent = multiplier.toFixed(3) + "x";
+
+      // The raw scale changed the character size, so grow or shrink the ground to match.
+      updateGroundCoverage();
 
       return true;
     }
@@ -2081,6 +2179,8 @@
       // Keep timeline transforms for both character paths. GLB skeletal clips animate
       // their own bones; the timeline continues to drive whole-character locomotion.
       knight.root.visible = !loadedGLB;
+      // Back to the procedural knight: return the ground to its normal footprint.
+      if (!loadedGLB && groundCoverageUsesGLB) updateGroundCoverage();
       knight.root.position.set(currentPose.root.x, 0, currentPose.root.z);
       knight.root.rotation.y = currentPose.root.yaw;
       if (loadedGLB) {
@@ -3348,9 +3448,15 @@
         camera.position.copy(center.clone().add(direction.multiplyScalar(distance)));
         camera.lookAt(center);
       }
+
+      // The camera moved, so grow the floor and grid to fill the new view.
+      updateGroundCoverage();
     }
 
     document.getElementById("frameCharacterBtn").addEventListener("click", frameActiveCharacter);
+
+    // Zooming out shows more ground, so grow the floor and grid after each orbit move.
+    if (controls) controls.addEventListener("end", updateGroundCoverage);
 
     // Event Listeners: Toggle Props
     document.getElementById("togglePropsBtn").addEventListener("click", () => {
