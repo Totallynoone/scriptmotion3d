@@ -2,8 +2,14 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ScriptMotion 3D — Prototype v0.7</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScriptMotion 3D — Script-to-Animation Studio v0.7.1</title>
+  <meta name="description" content="Turn a written script into a 3D animated scene in the browser. Build a timeline, adjust each clip, and export a video." />
+  <meta name="theme-color" content="#090b10" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ScriptMotion 3D — Script-to-Animation Studio" />
+  <meta property="og:description" content="Turn a written script into a 3D animated scene in the browser. Build a timeline, adjust each clip, and export a video." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230ea5e9'/%3E%3Cpath d='M16 6l8 4.6v9.2L16 24.4l-8-4.6V10.6z' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M8 10.6l8 4.6 8-4.6M16 15.2v9.2' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -104,14 +110,73 @@
     @media (max-width: 1023px) {
       #editorSidebar { position: absolute; z-index: 30; top: 0; right: 0; bottom: 0; width: min(88vw,360px); max-height: none; border-left: 1px solid rgba(148,163,184,.2); border-top: 0; }
       #editorSidebar.is-collapsed { display: none; }
-      #bottomEditorPanel { height: 48%; min-height: 220px; max-height: 58%; }
+      #bottomEditorPanel { height: 52%; min-height: 220px; max-height: 62%; }
+    }
+    /* --- Polish layer: touch targets, panels, states -------------------- */
+    button { min-height: 44px !important; }
+    select, input[type="text"], input[type="number"], input[type="range"] { min-height: 44px; }
+    .timeline-clip { min-height: 44px; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button:disabled:hover { filter: none; }
+    button:disabled:active { transform: none; }
+    .editor-panel { min-width: 0; }
+    #timelineBlocksContainer { height: 104px; }
+    #toastBanner { display: flex; flex-direction: column; gap: 8px; }
+    .toast-item {
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.97);
+      padding: 10px 14px;
+      font-size: 12px;
+      line-height: 1.4;
+      color: #e2e8f0;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+    }
+    #viewportMessage {
+      position: absolute;
+      inset: 0;
+      z-index: 16;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      background: #07090d;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #cbd5e1;
+    }
+    #viewportMessage.is-hidden { display: none; }
+    #sidebarToggleWrap { position: absolute; top: 12px; right: 12px; z-index: 20; }
+    @media (min-width: 1024px) { #sidebarToggleWrap { right: calc(350px + 12px); } }
+    .example-chip {
+      display: inline-flex;
+      align-items: center;
+      text-align: left;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(30, 41, 59, 0.6);
+      padding: 10px 12px;
+      font-size: 11px;
+      line-height: 1.35;
+      color: #cbd5e1;
+    }
+    .mobile-tab-btn.is-active { background: #1e293b; border-color: rgba(56, 189, 248, 0.45); color: #e2e8f0; }
+    @media (max-width: 639px) {
+      .editor-panel.is-hidden-mobile { display: none; }
+      #bottomEditorPanel { height: 56%; min-height: 0; max-height: 64%; }
+      .clip-setting-row { grid-template-columns: minmax(64px, 0.7fr) minmax(90px, 1.6fr) auto; gap: 8px; }
+      /* Timeline blocks wrap into equal cells instead of scrolling sideways on a phone. */
+      #timelineBlocksContainer { flex-wrap: wrap; align-content: flex-start; gap: 4px; padding: 4px; height: auto; min-height: 104px; overflow-x: hidden; }
+      #timelineBlocksContainer .timeline-clip { flex: 0 0 calc(33.333% - 3px) !important; min-width: 0 !important; height: 58px; }
+      .cam-btn { flex: 1 1 45%; }
     }
   </style>
 </head>
 <body class="flex flex-col h-screen bg-[#090b10] text-slate-200 font-sans select-none">
 
   <!-- TOP STUDIO HEADER -->
-  <header class="flex items-center justify-between px-3 sm:px-5 py-2.5 bg-[#0e1219] border-b border-slate-800/80 shrink-0 z-20">
+  <header class="flex items-center justify-between gap-1.5 px-2.5 sm:px-5 py-2.5 bg-[#0e1219] border-b border-slate-800/80 shrink-0 z-20">
     <div class="flex items-center gap-2.5">
       <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
         <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -120,8 +185,8 @@
       </div>
       <div>
         <div class="flex items-center gap-2">
-          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.7</span>
+          <h1 class="whitespace-nowrap text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
+          <span class="hidden sm:inline text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.7.1</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -129,22 +194,23 @@
 
     <div class="flex items-center gap-2">
       <!-- Toggle Scene Props -->
-      <button id="togglePropsBtn" title="Toggle Ruins & Target Dummy" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700/70 transition">
+      <button id="togglePropsBtn" title="Toggle Ruins & Target Dummy" aria-label="Toggle scene props" class="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700/70 transition">
         <span id="propsIndicator" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-        <span>Scene Props</span>
+        <span class="hidden sm:inline">Scene Props</span>
       </button>
 
-      <!-- Export WebM Button -->
-      <button id="exportBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white shadow-md shadow-emerald-500/20 transition active:scale-95">
+      <!-- Export Video Button -->
+      <button id="exportBtn" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg whitespace-nowrap text-xs font-semibold bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white shadow-md shadow-emerald-500/20 transition active:scale-95">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
         </svg>
-        <span id="exportBtnText">Export WebM</span>
+        <span id="exportBtnText">Export</span>
+        <span class="hidden sm:inline">Video</span>
       </button>
       <div class="relative">
-        <button id="exportSettingsToggle" type="button" aria-expanded="false" aria-controls="exportSettingsPanel" title="WebM export settings" class="ml-1 rounded-lg border border-slate-700 bg-slate-800/90 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/50 hover:bg-slate-700">⚙</button>
+        <button id="exportSettingsToggle" type="button" aria-expanded="false" aria-controls="exportSettingsPanel" title="Video export settings" class="ml-1 rounded-lg border border-slate-700 bg-slate-800/90 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/50 hover:bg-slate-700">⚙</button>
         <div id="exportSettingsPanel" class="hidden absolute right-0 top-11 z-50 w-64 rounded-xl border border-slate-700/80 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-2xl">
-          <div class="mb-3 flex items-center justify-between"><span class="text-xs font-bold text-white">WebM Export Settings</span><button id="closeExportSettings" type="button" class="rounded px-2 py-1 text-slate-400 transition hover:bg-slate-800 hover:text-white">✕</button></div>
+          <div class="mb-3 flex items-center justify-between"><span class="text-xs font-bold text-white">Video Export Settings</span><button id="closeExportSettings" type="button" class="rounded px-2 py-1 text-slate-400 transition hover:bg-slate-800 hover:text-white">✕</button></div>
           <label class="mb-3 block"><span class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Resolution</span><select id="exportResolution" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="1280x720">720p · 1280 × 720</option><option value="1920x1080" selected>1080p · 1920 × 1080</option><option value="2560x1440">1440p · 2560 × 1440</option></select></label>
           <label class="mb-3 block"><span class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Frame Rate</span><select id="exportFPS" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label>
           <label class="mb-3 block"><span class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Video Bitrate</span><select id="exportBitrate" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="5000000">5 Mbps</option><option value="10000000" selected>10 Mbps</option><option value="20000000">20 Mbps</option></select></label>
@@ -161,6 +227,7 @@
     <!-- FULL-HEIGHT 3D VIEWPORT -->
     <section class="relative flex-1 min-w-0 min-h-0 bg-[#07090d] border-b border-slate-800/80">
       <div id="canvasContainer" class="w-full h-full relative"></div>
+      <div id="viewportMessage" class="is-hidden" role="status" aria-live="polite"></div>
 
       <!-- Top-Left Viewport Overlay: Active Action & Coordinates -->
       <div class="absolute top-3 left-3 flex flex-wrap items-center gap-2 pointer-events-none">
@@ -177,11 +244,11 @@
       <!-- Recording Banner (Shown during WebM capture) -->
       <div id="recordingOverlay" class="hidden absolute top-3 right-3 px-3 py-1.5 rounded-lg bg-rose-600/90 backdrop-blur-md border border-rose-400/50 text-white text-xs font-semibold flex items-center gap-2 shadow-lg">
         <span class="w-2.5 h-2.5 rounded-full bg-white animate-ping"></span>
-        <span id="recordingText">Recording WebM... 0%</span>
+        <span id="recordingText">Recording… 0%</span>
       </div>
 
       <!-- Bottom-Center Camera Presets Bar -->
-      <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 p-1 rounded-xl bg-slate-900/85 backdrop-blur-md border border-slate-700/70 shadow-xl max-w-[95vw] overflow-x-auto">
+      <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap justify-center items-center gap-1 p-1 rounded-xl bg-slate-900/85 backdrop-blur-md border border-slate-700/70 shadow-xl w-[calc(100%-1.5rem)] sm:w-auto">
         <button data-cam="orbit" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap bg-sky-500 text-white shadow">Orbit Free</button>
         <button data-cam="follow" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800">Follow Cam</button>
         <button data-cam="side" class="cam-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition whitespace-nowrap text-slate-300 hover:bg-slate-800">Cinematic Side</button>
@@ -189,9 +256,9 @@
       </div>
     </section>
 
-      <div class="absolute top-3 right-3 z-20"><button id="toggleSidebarBtn" type="button" aria-expanded="true" aria-controls="editorSidebar" class="rounded-lg border border-slate-700/80 bg-slate-900/80 px-3 py-2 text-[11px] font-semibold text-slate-200 shadow-lg backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-800">Hide Editor Tools</button></div>
+      <div id="sidebarToggleWrap"><button id="toggleSidebarBtn" type="button" aria-expanded="true" aria-controls="editorSidebar" class="rounded-lg border border-slate-700/80 bg-slate-900/80 px-3 py-2 text-[11px] font-semibold text-slate-200 shadow-lg backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-800">Hide Editor Tools</button></div>
     <aside id="editorSidebar" class="editor-sidebar w-full flex-none max-h-[42vh] shrink-0 overflow-y-auto border-t border-white/10 bg-slate-950/75 p-3 shadow-2xl backdrop-blur-2xl lg:w-[350px] lg:max-h-none lg:border-l lg:border-t-0">
-      <div class="mb-3 flex items-center justify-between"><div><div class="text-xs font-bold uppercase tracking-[0.16em] text-slate-100">Character Setup</div><p class="mt-1 text-[10px] text-slate-500">Model import · animation mapping · bone controls</p></div><span class="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[9px] font-mono text-slate-400">TOOLS</span></div>
+      <div class="mb-3 flex items-center justify-between gap-2"><div><div class="text-xs font-bold uppercase tracking-[0.16em] text-slate-100">Character Setup</div><p class="mt-1 text-[10px] text-slate-500">Model import · animation mapping · bone controls</p></div><div class="flex items-center gap-1.5"><span class="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[9px] font-mono text-slate-400">TOOLS</span><button id="closeSidebarBtn" type="button" class="lg:hidden rounded-lg border border-slate-700 bg-slate-900 px-2 text-xs font-semibold text-slate-200 hover:bg-slate-800" aria-label="Close editor tools">✕</button></div></div>
       <div class="space-y-3"><div class="rounded-xl border border-violet-500/25 bg-violet-500/5 p-3">
 <div class="mb-2"><div class="text-[10px] font-semibold uppercase tracking-wider text-violet-300">Character Model</div><p class="mt-1 text-[10px] text-slate-400">Import a GLB/GLTF character and adjust its scale.</p></div>
 <div class="flex flex-wrap items-center gap-2"><button id="loadGLBBtn" type="button" class="min-h-9 rounded-lg bg-violet-500/20 border border-violet-400/50 px-3 text-xs font-semibold text-violet-100 transition hover:bg-violet-500/30">＋ Load GLB</button><input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" /><span id="glbImportStatus" class="min-w-0 flex-1 text-[10px] text-slate-400">No model imported</span></div>
@@ -260,6 +327,15 @@
     </aside>
     </div>
     <section id="bottomEditorPanel" class="h-[48%] min-h-[250px] max-h-[58%] shrink-0 overflow-y-auto border-t border-slate-700/80 bg-[#0c1017]">
+      <!-- Mobile panel tabs: only one panel shows below 640px -->
+      <div id="mobileTabBar" class="sm:hidden sticky top-0 z-10 grid grid-cols-3 gap-1 border-b border-slate-800/80 bg-[#0c1017]/95 p-2 backdrop-blur">
+        <button type="button" data-mobile-tab="timeline" aria-selected="true" class="mobile-tab-btn is-active rounded-lg border border-sky-500/40 bg-slate-800 px-2 text-xs font-semibold text-slate-200">Timeline</button>
+        <button type="button" data-mobile-tab="clip" aria-selected="false" class="mobile-tab-btn rounded-lg border border-transparent px-2 text-xs font-semibold text-slate-400">Clip</button>
+        <button type="button" data-mobile-tab="script" aria-selected="false" class="mobile-tab-btn rounded-lg border border-transparent px-2 text-xs font-semibold text-slate-400">Script</button>
+      </div>
+
+      <!-- TIMELINE PANEL -->
+      <div id="panelTimeline" class="editor-panel">
       <div class="p-3 sm:p-4 border-b border-slate-800/80 bg-[#0e131c]">
         <div class="flex items-center justify-between gap-2 mb-2.5">
           <div class="flex items-center gap-1.5">
@@ -282,6 +358,12 @@
             <button id="loopBtn" title="Toggle Loop Playback" class="px-2.5 py-2 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/40 text-xs font-medium transition">
               Loop: ON
             </button>
+
+            <!-- Undo / Redo -->
+            <div class="ml-1 flex items-center gap-1">
+              <button id="undoBtn" type="button" title="Undo timeline change (Ctrl/Cmd+Z)" aria-label="Undo" disabled class="px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-base font-bold transition">↶</button>
+              <button id="redoBtn" type="button" title="Redo timeline change (Ctrl/Cmd+Shift+Z)" aria-label="Redo" disabled class="px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-base font-bold transition">↷</button>
+            </div>
           </div>
 
           <!-- Timecode Display -->
@@ -293,17 +375,33 @@
         </div>
 
         <!-- Visual Action Blocks Track -->
-        <div class="relative w-full h-20 rounded-lg bg-slate-950 border border-slate-800/90 overflow-x-auto overflow-y-hidden mb-2 flex items-stretch" id="timelineBlocksContainer">
+        <div class="relative w-full rounded-lg bg-slate-950 border border-slate-800/90 overflow-x-auto overflow-y-hidden mb-2 flex items-stretch" id="timelineBlocksContainer">
           <!-- Colored action blocks injected dynamically -->
         </div>
 
-        <div class="flex justify-end mb-2"><button id="insertIdleClipBtn" type="button" class="min-h-9 px-3 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-300 text-xs font-semibold hover:bg-sky-500/20 transition">＋ Insert Idle Clip</button></div>
+        <!-- Compact controls for the selected clip, so narrow cards stay readable -->
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <span id="clipActionLabel" class="min-w-0 flex-1 truncate text-[11px] font-medium text-slate-400">Selected clip</span>
+          <div class="flex items-center gap-1">
+            <button id="clipMoveLeftBtn" type="button" title="Move clip left" aria-label="Move clip left" disabled class="min-w-11 px-2 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 text-sm font-bold hover:bg-slate-700 transition">←</button>
+            <button id="clipDuplicateBtn" type="button" title="Duplicate clip" aria-label="Duplicate clip" disabled class="min-w-11 px-2 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 text-sm font-bold hover:bg-slate-700 transition">⧉</button>
+            <button id="clipMoveRightBtn" type="button" title="Move clip right" aria-label="Move clip right" disabled class="min-w-11 px-2 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 text-sm font-bold hover:bg-slate-700 transition">→</button>
+            <button id="clipDeleteBtn" type="button" title="Delete clip" aria-label="Delete clip" disabled class="min-w-11 px-2 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 text-sm font-bold hover:bg-slate-700 transition">✕</button>
+            <button id="insertIdleClipBtn" type="button" title="Insert Idle clip after the selected clip" class="ml-1 whitespace-nowrap px-2.5 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-300 text-xs font-semibold hover:bg-sky-500/20 transition">＋ Idle</button>
+          </div>
+        </div>
 
         <!-- Timeline Scrubber Slider -->
         <div class="relative flex items-center">
           <input id="timelineScrubber" type="range" min="0" max="10" step="0.01" value="0" class="w-full z-10" />
         </div>
-        <div id="clipSettingsPanel" class="mt-3 rounded-xl border border-slate-700/80 bg-slate-950/80 p-3" aria-live="polite">
+      </div>
+      </div>
+      <!-- END TIMELINE PANEL -->
+
+      <!-- CLIP SETTINGS PANEL -->
+      <div id="panelClip" class="editor-panel is-hidden-mobile p-3 sm:p-4 border-b border-slate-800/80">
+        <div id="clipSettingsPanel" class="rounded-xl border border-slate-700/80 bg-slate-950/80 p-3" aria-live="polite">
           <div class="flex items-center justify-between gap-2 mb-2">
             <div><div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Clip Settings</div><div id="clipSettingsAction" class="text-sm font-semibold text-slate-100">Select a clip</div></div>
             <span id="clipSettingsIndex" class="text-[10px] font-mono text-slate-500"></span>
@@ -312,6 +410,9 @@
           <p id="clipSettingsHint" class="mt-2 text-[10px] text-slate-500">Select a timeline block to edit its movement parameters.</p>
         </div>
       </div>
+
+      <!-- SCRIPT PANEL -->
+      <div id="panelScript" class="editor-panel is-hidden-mobile">
       <div class="flex flex-col gap-3 p-3 sm:p-4"><div class="p-3 sm:p-4 flex-1 flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <label for="scriptInput" class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -329,7 +430,17 @@
           </div>
         </div>
 
-        <textarea id="scriptInput" rows="3" placeholder="Describe character actions... e.g., Soldier walks forward, notices enemy, draws sword and attacks." class="w-full rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/40 p-3 text-xs sm:text-sm text-slate-100 font-mono leading-relaxed resize-none outline-none transition"></textarea>
+        <textarea id="scriptInput" rows="4" placeholder="The knight walks forward, turns left 90 degrees, jumps high, swings his sword twice, then walks back and stands still." class="w-full rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/40 p-3 text-xs sm:text-sm text-slate-100 font-mono leading-relaxed resize-none outline-none transition"></textarea>
+
+        <!-- Empty state: real example prompts a first-time user can tap -->
+        <div id="emptyExamples" class="rounded-xl border border-slate-800/80 bg-slate-950/60 p-3">
+          <p class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Start from an example</p>
+          <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <button type="button" class="example-chip" data-example="The knight walks forward, swings his sword twice, then waves and stands still.">Knight tests his sword</button>
+            <button type="button" class="example-chip" data-example="A soldier runs forward, jumps high, attacks three times, and jumps back.">Soldier combat combo</button>
+            <button type="button" class="example-chip" data-example="Ranger turns left, walks forward slowly, and looks at the target dummy.">Ranger patrol</button>
+          </div>
+        </div>
 
         <div id="parserOutput" aria-live="polite" class="flex flex-wrap items-center gap-1.5 min-h-7 rounded-lg border border-slate-800/80 bg-slate-950/70 px-2.5 py-2"><span class="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mr-1">Parser output</span><span class="text-[10px] text-slate-500">Analyzing script…</span></div>
 
@@ -344,13 +455,13 @@
 
           </div>
 
-          <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
+          <button id="generateBtn" type="button" class="order-first sm:order-none w-full sm:w-auto justify-center shrink-0 flex items-center gap-1.5 px-5 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-sm shadow-lg shadow-sky-500/20 transition active:scale-95 disabled:opacity-60 disabled:cursor-wait">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
             </svg>
             <span>Generate Scene</span>
           </button>
-          <button id="generateAIBtn" type="button" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-600 hover:from-violet-400 hover:to-fuchsia-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-violet-500/20 transition active:scale-95 disabled:opacity-60 disabled:cursor-wait">
+          <button id="generateAIBtn" type="button" class="order-first sm:order-none w-full sm:w-auto justify-center shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl border border-violet-500/40 bg-violet-500/10 hover:bg-violet-500/20 text-violet-200 font-semibold text-xs sm:text-sm transition active:scale-95 disabled:opacity-50 disabled:cursor-wait">
             <span id="generateAIBtnText">Generate with AI ✨</span>
           </button>
         </div>
@@ -367,11 +478,18 @@
           </div>
         </div>
       </div></div>
+      </div>
     </section>
   </main>
 
-  <!-- TOAST NOTIFICATION (Replaces alert()) -->
-  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-xs px-4 py-2.5 rounded-xl bg-slate-900/95 border border-slate-700 text-xs text-slate-100 shadow-2xl backdrop-blur-md transition-all"></div>
+  <!-- QUIET FOOTER -->
+  <footer class="shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 border-t border-slate-800/60 text-[10px] text-slate-600">
+    <span>ScriptMotion 3D · single-file studio</span>
+    <span class="font-mono">v0.7.1</span>
+  </footer>
+
+  <!-- TOAST NOTIFICATIONS (replace alert()) -->
+  <div id="toastBanner" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-50 hidden sm:max-w-xs"></div>
 
   <script>
     /**
@@ -438,21 +556,56 @@
     const camera = new THREE.PerspectiveCamera(45, container.clientWidth / Math.max(container.clientHeight, 1), 0.1, 100);
     camera.position.set(4.5, 3.2, 5.8);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.outputEncoding = THREE.sRGBEncoding;
-    container.appendChild(renderer.domElement);
+    // WebGL can be unavailable (blocked GPU, old device). Keep the page readable instead of throwing.
+    let renderer = null;
+    let webglContextLost = false;
 
-    const controls = new THREE.OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.target.set(0, 1.1, 0);
-    controls.minDistance = 1.8;
-    controls.maxDistance = 22;
-    controls.maxPolarAngle = Math.PI / 2 - 0.03;
+    function showViewportMessage(text) {
+      const box = document.getElementById("viewportMessage");
+      if (!box) return;
+      box.textContent = text;
+      box.classList.remove("is-hidden");
+    }
+
+    function hideViewportMessage() {
+      const box = document.getElementById("viewportMessage");
+      if (box) box.classList.add("is-hidden");
+    }
+
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+      renderer.domElement.addEventListener("webglcontextlost", event => {
+        event.preventDefault();
+        webglContextLost = true;
+        showViewportMessage("The 3D view stopped responding. The scene is kept and will return when the browser restores the graphics context.");
+      });
+      renderer.domElement.addEventListener("webglcontextrestored", () => {
+        webglContextLost = false;
+        hideViewportMessage();
+        handleResize();
+        evaluatePoseAtTime(state.currentTime);
+      });
+    } catch (error) {
+      console.warn("WebGL is not available:", error);
+      renderer = null;
+      showViewportMessage("3D view is not available in this browser. WebGL is turned off or unsupported. You can still write a script and edit the timeline.");
+    }
+
+    const controls = renderer ? new THREE.OrbitControls(camera, renderer.domElement) : null;
+    if (controls) {
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(0, 1.1, 0);
+      controls.minDistance = 1.8;
+      controls.maxDistance = 22;
+      controls.maxPolarAngle = Math.PI / 2 - 0.03;
+    }
 
     // Studio Lighting: Warm Key Light + Cool Rim Light + Hemisphere Fill
     const hemiLight = new THREE.HemisphereLight(0x94a3b8, 0x1e293b, 0.65);
@@ -1299,6 +1452,29 @@
     const WEAPON_NOUN_REGEX = /\b(sword|blade|weapon|dagger|axe|spear|staff|shield)\b/i;
     const IGNORED_ONLY_REGEX = /\b(stop|stops|stopping|look|looks|looking|pause|pauses|pull|pulls|pulling|equip|equips|equipping|left|right)\b/i;
     const SPATIAL_TARGET_REGEX = /\b(dummy|target\s+dummy)\b/i;
+    // Repeated actions: "swings twice", "attacks again", "jumps 3x".
+    const REPEAT_LIMIT = 8;
+
+    function repeatCountForClause(clause) {
+      const text = " " + String(clause || "").replace(/\s+/g, " ").trim() + " ";
+      let count = 1;
+      const numeric = text.match(/\b(\d{1,3})\s*(?:x|times?)\b/i);
+      if (numeric) {
+        count = Number(numeric[1]);
+      } else {
+        const words = text.match(/\b(once\s+more|one\s+more\s+time|twice|thrice|(?:a\s+)?hundred\s+times|hundreds?\s+of\s+times|two\s+times|three\s+times|four\s+times|five\s+times|six\s+times|seven\s+times|eight\s+times|nine\s+times|ten\s+times)\b/i);
+        if (words) {
+          const key = words[1].toLowerCase().replace(/\s+/g, " ");
+          count = { "once more": 2, "one more time": 2, twice: 2, thrice: 3, "two times": 2, "three times": 3,
+            "four times": 4, "five times": 5, "six times": 6, "seven times": 7, "eight times": 8,
+            "nine times": 9, "ten times": 10, "a hundred times": 100, "hundred times": 100,
+            "hundreds of times": 100 }[key] || 1;
+        } else if (/\b(again|repeats?|repeat)\b/i.test(text)) {
+          count = 2;
+        }
+      }
+      return Math.max(1, Math.min(REPEAT_LIMIT, Math.floor(count) || 1));
+    }
 
     function splitScriptClauses(rawText) {
       return (rawText || "").toLowerCase().trim()
@@ -1333,13 +1509,18 @@
               : (rule.action === "walk" || rule.action === "run") && backward
                 ? "walkBack"
                 : rule.action;
-            recognized.push({
+            const repeatCount = repeatCountForClause(clause);
+            const entry = {
               action,
               phrase: match[0],
               clause,
               modifier: modifierForAction(action, clause, match[0]),
-              spatialTarget: SPATIAL_TARGET_REGEX.test(clause)
-            });
+              spatialTarget: SPATIAL_TARGET_REGEX.test(clause),
+              repeatCount
+            };
+            for (let repeat = 0; repeat < repeatCount; repeat++) {
+              recognized.push(repeat === 0 ? entry : { ...entry, repeated: true });
+            }
           }
           matched = true;
           break;
@@ -1507,6 +1688,7 @@
         ? Math.max(0, Math.min(state.selectedClipIndex, state.timeline.length - 1))
         : -1;
       state.currentTime = Math.max(0, Math.min(state.currentTime, state.totalDuration));
+      scheduleAutosave();
     }
 
     function refreshAfterTimelineEdit(message, selectedIndex, seekToClip) {
@@ -1526,6 +1708,7 @@
     }
 
     function buildTimelineFromScript(scriptText) {
+      if (state.timeline.length) pushHistory();
       const parsed = analyzeScript(scriptText);
       renderParserDiagnostics(scriptText);
       const items = parsed.recognized.length ? parsed.recognized : [{ action: "idle", modifier: null, spatialTarget: false }];
@@ -1550,7 +1733,7 @@
 
         if (item.spatialTarget && (type === "walk" || type === "run")) {
           param.targeted = true;
-        } else if (item.spatialTarget && type === "attack") {
+        } else if (item.spatialTarget && type === "attack" && !item.repeated) {
           // Attacking a named target implies approaching it first when outside reach.
           const dx = dummyGroup.position.x;
           const dz = dummyGroup.position.z - (-1.2);
@@ -1904,12 +2087,14 @@
       );
 
       if (state.cameraMode === "orbit") {
-        controls.enabled = true;
-        controls.update();
+        if (controls) {
+          controls.enabled = true;
+          controls.update();
+        }
         return;
       }
 
-      controls.enabled = false;
+      if (controls) controls.enabled = false;
       const desiredCamPos = new THREE.Vector3();
 
       if (state.cameraMode === "follow") {
@@ -1958,6 +2143,7 @@
         showToast("Duration must be a number between 0.2 and 30 seconds.");
         return;
       }
+      pushHistory();
       seg.duration = nextDuration;
       refreshAfterTimelineEdit(seg.label + " duration set to " + nextDuration.toFixed(1) + "s", index, false);
     }
@@ -1981,7 +2167,7 @@
       button.title = title;
       button.setAttribute("aria-label", title);
       button.disabled = !!disabled;
-      button.className = "min-w-8 min-h-8 px-2 rounded-md border border-slate-600/80 bg-slate-950/90 text-slate-200 text-sm font-bold hover:bg-slate-700 disabled:opacity-25 disabled:cursor-not-allowed transition";
+      button.className = "min-w-11 min-h-11 px-2 rounded-md border border-slate-600/80 bg-slate-950/90 text-slate-200 text-sm font-bold hover:bg-slate-700 disabled:opacity-25 disabled:cursor-not-allowed transition";
       button.addEventListener("click", event => {
         event.stopPropagation();
         if (!button.disabled) onClick();
@@ -2024,7 +2210,10 @@
         const value = document.createElement("span");
         value.className = "clip-setting-value text-[11px] text-sky-300 font-mono";
         value.textContent = Number(slider.value).toFixed(field.key === "angle" ? 0 : 1) + field.suffix;
+        let sliderHistoryPushed = false;
+        slider.addEventListener("pointerdown", () => { sliderHistoryPushed = false; });
         slider.addEventListener("input", () => {
+          if (!sliderHistoryPushed) { pushHistory(); sliderHistoryPushed = true; }
           const next = Number(slider.value);
           value.textContent = next.toFixed(field.key === "angle" ? 0 : 1) + field.suffix;
           state.isPlaying = false;
@@ -2038,7 +2227,7 @@
           totalTimeLabel.textContent = state.totalDuration.toFixed(1) + "s";
           currentTimeLabel.textContent = state.currentTime.toFixed(1) + "s";
         });
-        slider.addEventListener("change", renderTimelineUI);
+        slider.addEventListener("change", () => { sliderHistoryPushed = false; renderTimelineUI(); });
         row.append(name, slider, value);
         clipSettingsControls.appendChild(row);
       }
@@ -2067,7 +2256,7 @@
         block.setAttribute("tabindex", "0");
         block.setAttribute("aria-pressed", selected ? "true" : "false");
         block.style.flex = "0 0 " + widthPct + "%";
-        block.style.minWidth = "154px";
+        block.style.minWidth = "92px";
         block.style.backgroundColor = seg.color + (selected ? "55" : "2b");
         block.style.borderRight = "1px solid rgba(15, 23, 42, 0.9)";
         block.className = "timeline-clip h-full shrink-0 p-1.5 text-white cursor-pointer " +
@@ -2081,29 +2270,15 @@
           }
         });
         const heading = document.createElement("div");
-        heading.className = "timeline-clip-heading text-[11px] font-bold truncate px-0.5";
-        heading.textContent = (idx + 1) + ". " + seg.label;
+        heading.className = "timeline-clip-heading flex-col gap-0.5 px-0.5";
+        const headingTitle = document.createElement("span");
+        headingTitle.className = "w-full truncate text-[11px] font-bold";
+        headingTitle.textContent = (idx + 1) + ". " + seg.label;
+        const headingMeta = document.createElement("span");
+        headingMeta.className = "w-full truncate text-[10px] font-mono opacity-80";
+        headingMeta.textContent = seg.duration.toFixed(1) + "s";
+        heading.append(headingTitle, headingMeta);
         block.appendChild(heading);
-        const controls = document.createElement("div");
-        controls.className = "flex items-center justify-between gap-1 shrink-0";
-        controls.appendChild(createClipControl("←", "Move clip left", idx === 0, () => {
-          [state.timeline[idx - 1], state.timeline[idx]] = [state.timeline[idx], state.timeline[idx - 1]];
-          refreshAfterTimelineEdit("Clip moved left", idx - 1, true);
-        }));
-        controls.appendChild(createClipControl("⧉", "Duplicate clip", false, () => {
-          if (state.timeline.length >= 200) return showToast("Project limit: 200 clips.");
-          state.timeline.splice(idx + 1, 0, { type: seg.type, duration: seg.duration, param: { ...(seg.param || {}) } });
-          refreshAfterTimelineEdit(seg.label + " duplicated", idx + 1, true);
-        }));
-        controls.appendChild(createClipControl("→", "Move clip right", idx === state.timeline.length - 1, () => {
-          [state.timeline[idx], state.timeline[idx + 1]] = [state.timeline[idx + 1], state.timeline[idx]];
-          refreshAfterTimelineEdit("Clip moved right", idx + 1, true);
-        }));
-        controls.appendChild(createClipControl("✕", "Delete clip", state.timeline.length <= 1, () => {
-          state.timeline.splice(idx, 1);
-          refreshAfterTimelineEdit(seg.label + " deleted", Math.min(idx, state.timeline.length - 1), true);
-        }));
-        block.appendChild(controls);
         timelineBlocksContainer.appendChild(block);
 
         const cue = document.createElement("div");
@@ -2133,12 +2308,58 @@
       });
       syncScrubberUI();
       renderClipSettingsPanel();
+      updateClipActionRow();
     }
+
+    function updateClipActionRow() {
+      const index = state.selectedClipIndex;
+      const seg = state.timeline[index];
+      const label = document.getElementById("clipActionLabel");
+      if (!label) return;
+      const has = !!seg;
+      label.textContent = has ? "Selected: " + seg.label + " · " + seg.duration.toFixed(1) + "s" : "No clip selected";
+      const setDisabled = (id, disabled) => {
+        const btn = document.getElementById(id);
+        if (btn) btn.disabled = disabled;
+      };
+      setDisabled("clipMoveLeftBtn", !has || index <= 0);
+      setDisabled("clipMoveRightBtn", !has || index >= state.timeline.length - 1);
+      setDisabled("clipDuplicateBtn", !has || state.timeline.length >= 200);
+      setDisabled("clipDeleteBtn", !has || state.timeline.length <= 1);
+    }
+
+    document.getElementById("clipMoveLeftBtn").addEventListener("click", () => {
+      const index = state.selectedClipIndex;
+      if (index <= 0) return;
+      pushHistory();
+      [state.timeline[index - 1], state.timeline[index]] = [state.timeline[index], state.timeline[index - 1]];
+      refreshAfterTimelineEdit("Clip moved left", index - 1, true);
+    });
+    document.getElementById("clipMoveRightBtn").addEventListener("click", () => {
+      const index = state.selectedClipIndex;
+      if (index < 0 || index >= state.timeline.length - 1) return;
+      pushHistory();
+      [state.timeline[index], state.timeline[index + 1]] = [state.timeline[index + 1], state.timeline[index]];
+      refreshAfterTimelineEdit("Clip moved right", index + 1, true);
+    });
+    document.getElementById("clipDuplicateBtn").addEventListener("click", () => {
+      const index = state.selectedClipIndex;
+      const seg = state.timeline[index];
+      if (!seg) return;
+      if (state.timeline.length >= 200) return showToast("Project limit: 200 clips.");
+      pushHistory();
+      state.timeline.splice(index + 1, 0, { type: seg.type, duration: seg.duration, param: { ...(seg.param || {}) } });
+      refreshAfterTimelineEdit(seg.label + " duplicated", index + 1, true);
+    });
+    document.getElementById("clipDeleteBtn").addEventListener("click", () => {
+      deleteSelectedClipAt(state.selectedClipIndex);
+    });
 
     function insertIdleClip() {
       if (state.isRecording) return;
       if (state.timeline.length >= 200) return showToast("Project limit: 200 clips.");
       const insertAt = state.selectedClipIndex >= 0 ? state.selectedClipIndex + 1 : state.timeline.length;
+      pushHistory();
       state.timeline.splice(insertAt, 0, { type: "idle", duration: ACTION_META.idle.duration });
       refreshAfterTimelineEdit("Idle clip inserted", insertAt, true);
     }
@@ -2164,13 +2385,113 @@
     }
 
     function showToast(message) {
-      const toast = document.getElementById("toastBanner");
-      toast.textContent = message;
-      toast.classList.remove("hidden");
-      clearTimeout(toast._timer);
-      toast._timer = setTimeout(() => {
-        toast.classList.add("hidden");
-      }, 3600);
+      const stack = document.getElementById("toastBanner");
+      if (!stack) return;
+      stack.classList.remove("hidden");
+      const item = document.createElement("div");
+      item.className = "toast-item";
+      item.textContent = message;
+      stack.appendChild(item);
+      // Keep the newest three messages; older ones drop off instead of overlapping.
+      while (stack.children.length > 3) stack.firstElementChild.remove();
+      setTimeout(() => {
+        item.remove();
+        if (!stack.children.length) stack.classList.add("hidden");
+      }, 3800);
+    }
+
+    // =========================================================================
+    // UNDO / REDO
+    // =========================================================================
+    const HISTORY_LIMIT = 50;
+    const undoStack = [];
+    const redoStack = [];
+
+    function snapshotClips() {
+      return state.timeline.map(seg => ({ type: seg.type, duration: seg.duration, param: { ...(seg.param || {}) } }));
+    }
+
+    function updateHistoryButtons() {
+      const undoBtn = document.getElementById("undoBtn");
+      const redoBtn = document.getElementById("redoBtn");
+      if (undoBtn) undoBtn.disabled = undoStack.length === 0;
+      if (redoBtn) redoBtn.disabled = redoStack.length === 0;
+    }
+
+    function pushHistory() {
+      undoStack.push(snapshotClips());
+      if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+      redoStack.length = 0;
+      updateHistoryButtons();
+    }
+
+    function applyHistoryClips(clips) {
+      state.isPlaying = false;
+      state.timeline = clips.map(clip => ({ type: clip.type, duration: clip.duration, param: { ...(clip.param || {}) } }));
+      if (state.timeline.length) {
+        state.selectedClipIndex = Math.max(0, Math.min(state.selectedClipIndex < 0 ? 0 : state.selectedClipIndex, state.timeline.length - 1));
+      } else {
+        state.selectedClipIndex = -1;
+      }
+      recalculateTimeline();
+      renderTimelineUI();
+      evaluatePoseAtTime(Math.min(state.currentTime, state.totalDuration));
+      updatePlayPauseUI();
+    }
+
+    function undoEdit() {
+      if (!undoStack.length) {
+        showToast("Nothing to undo.");
+        return;
+      }
+      redoStack.push(snapshotClips());
+      applyHistoryClips(undoStack.pop());
+      updateHistoryButtons();
+      showToast("Undid the last timeline change.");
+    }
+
+    function redoEdit() {
+      if (!redoStack.length) {
+        showToast("Nothing to redo.");
+        return;
+      }
+      undoStack.push(snapshotClips());
+      applyHistoryClips(redoStack.pop());
+      updateHistoryButtons();
+      showToast("Redid the timeline change.");
+    }
+
+    // =========================================================================
+    // AUTOSAVE (localStorage, same project schema as the file save)
+    // =========================================================================
+    const AUTOSAVE_KEY = "scriptmotion3d:autosave:v1";
+    let autosaveTimer = null;
+    let autosaveEnabled = false;
+
+    function scheduleAutosave() {
+      if (!autosaveEnabled) return;
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(saveAutosave, 1000);
+    }
+
+    function saveAutosave() {
+      try {
+        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(makeProjectData()));
+      } catch (error) {
+        // Storage can be full or blocked. The file save/load buttons still work.
+      }
+    }
+
+    function readAutosave() {
+      try {
+        const raw = localStorage.getItem(AUTOSAVE_KEY);
+        if (!raw) return null;
+        const data = JSON.parse(raw);
+        normalizeProjectClips(data);
+        return data;
+      } catch (error) {
+        return null;
+      }
     }
 
     // Event Listeners: Playback & Timeline
@@ -2235,7 +2556,7 @@
       showToast("Project JSON saved.");
     }
 
-    function loadProjectData(data) {
+    function normalizeProjectClips(data) {
       if (!data || data.format !== "scriptmotion3d-project" || ![1, 2].includes(data.version) ||
           typeof data.script !== "string" || !Array.isArray(data.clips) || data.clips.length < 1 || data.clips.length > 200) {
         throw new Error("Unsupported ScriptMotion project file.");
@@ -2250,10 +2571,17 @@
         const param = data.version === 2 ? normalizeClipParam(clip.type, clip.param) : defaultParamForType(clip.type);
         importedClips.push({ type: clip.type, duration, param });
       }
+      return importedClips;
+    }
+
+    function loadProjectData(data, options = {}) {
+      const importedClips = normalizeProjectClips(data);
+      if (!options.silent && state.timeline.length) pushHistory();
       // The saved clip array is authoritative because the user may have edited
       // its order/contents independently of the source script.
       scriptInput.value = data.script;
       renderParserDiagnostics(data.script);
+      updateEmptyState();
       state.timeline = importedClips;
       state.selectedClipIndex = 0;
       state.currentTime = 0;
@@ -2262,7 +2590,7 @@
       renderTimelineUI();
       evaluatePoseAtTime(0);
       updatePlayPauseUI();
-      showToast("Project loaded successfully.");
+      if (!options.silent) showToast("Project loaded successfully.");
     }
 
     document.getElementById("saveProjectBtn").addEventListener("click", saveProjectFile);
@@ -2580,7 +2908,7 @@
         let run;
         let replyText;
         try {
-          const response = await puter.ai.chat(messages, { normalize: true });
+          const response = await withAITimeout(puter.ai.chat(messages, { normalize: true }));
           replyText = extractAIResponseText(response);
           run = executeToolCalls(parseToolCalls(replyText, step > 1));
         } catch (error) {
@@ -2625,18 +2953,36 @@
       output.append(heading, note);
     }
 
+    // A hard timeout plus a short rate guard keep the Generate button from hanging or double-firing.
+    const AI_TIMEOUT_MS = 45000;
+    let aiCallInFlight = false;
+    let lastAISceneAt = 0;
+
+    function withAITimeout(promise) {
+      let timer = null;
+      const timeout = new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("AI request timed out after " + Math.round(AI_TIMEOUT_MS / 1000) + " s.")), AI_TIMEOUT_MS);
+      });
+      return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+    }
+
     async function generateSceneWithAI() {
       const button = document.getElementById("generateAIBtn");
       const buttonText = document.getElementById("generateAIBtnText");
-      if (state.isRecording || button.disabled) return;
+      if (state.isRecording || button.disabled || aiCallInFlight) return;
+      const startedAt = Date.now();
+      if (startedAt - lastAISceneAt < 1200) return; // rapid double-click guard
       const script = scriptInput.value.trim();
       if (!script) {
         showToast("Enter a scene description first.");
         return;
       }
 
+      lastAISceneAt = startedAt;
+      aiCallInFlight = true;
       button.disabled = true;
       buttonText.textContent = "Directing... ✨";
+      pushHistory();
       try {
         if (!window.puter || !puter.ai || typeof puter.ai.chat !== "function") {
           throw new Error("Puter.js did not load. Check your internet connection.");
@@ -2666,18 +3012,22 @@
         }
       } catch (error) {
         console.warn("AI tool-calling failed; using regex fallback:", error);
+        const timedOut = error && /timed out/i.test(error.message || "");
         buildTimelineFromScript(script);
         state.isPlaying = true;
         updatePlayPauseUI();
-        showToast("AI tool calls failed — generated scene with the offline parser.");
+        showToast(timedOut
+          ? "AI timed out — built the scene with the offline parser."
+          : "AI tool calls failed — generated scene with the offline parser.");
       } finally {
+        aiCallInFlight = false;
         button.disabled = false;
         buttonText.textContent = "Generate with AI ✨";
       }
     }
 
     document.getElementById("generateAIBtn").addEventListener("click", generateSceneWithAI);
-    scriptInput.addEventListener("input", () => renderParserDiagnostics(scriptInput.value));
+    scriptInput.addEventListener("input", () => { renderParserDiagnostics(scriptInput.value); updateEmptyState(); scheduleAutosave(); });
     document.querySelectorAll(".preset-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         const key = btn.getAttribute("data-preset");
@@ -2691,16 +3041,138 @@
       });
     });
 
-    document.getElementById("generateBtn").addEventListener("click", () => {
+    document.getElementById("generateBtn").addEventListener("click", async () => {
+      const button = document.getElementById("generateBtn");
+      if (state.isRecording || button.disabled) return;
+      const label = button.querySelector("span:last-child");
+      button.disabled = true;
+      if (label) label.textContent = "Generating…";
+      await new Promise(resolve => requestAnimationFrame(() => resolve()));
+      try {
+        buildTimelineFromScript(scriptInput.value);
+        state.isPlaying = true;
+        updatePlayPauseUI();
+        showToast(`Generated ${state.timeline.length} animated action clips`);
+      } finally {
+        button.disabled = false;
+        if (label) label.textContent = "Generate Scene";
+      }
+    });
+
+    function updateEmptyState() {
+      const box = document.getElementById("emptyExamples");
+      if (box) box.classList.toggle("hidden", scriptInput.value.trim().length > 0);
+    }
+
+    // Mobile tabs: one panel at a time below 640px, all panels open on wider screens.
+    const mobilePanels = {
+      timeline: document.getElementById("panelTimeline"),
+      clip: document.getElementById("panelClip"),
+      script: document.getElementById("panelScript")
+    };
+    const mobileTabButtons = Array.from(document.querySelectorAll(".mobile-tab-btn"));
+
+    function showMobilePanel(name) {
+      Object.keys(mobilePanels).forEach(key => {
+        const panel = mobilePanels[key];
+        if (panel) panel.classList.toggle("is-hidden-mobile", key !== name);
+      });
+      mobileTabButtons.forEach(btn => {
+        const active = btn.getAttribute("data-mobile-tab") === name;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+      const panelSection = document.getElementById("bottomEditorPanel");
+      if (panelSection) panelSection.scrollTop = 0;
+    }
+
+    mobileTabButtons.forEach(btn => {
+      btn.addEventListener("click", () => showMobilePanel(btn.getAttribute("data-mobile-tab")));
+    });
+
+    // Example chips: fill the script box and build the timeline at once.
+    document.querySelectorAll(".example-chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        scriptInput.value = chip.getAttribute("data-example") || "";
+        updateEmptyState();
+        buildTimelineFromScript(scriptInput.value);
+        state.isPlaying = true;
+        updatePlayPauseUI();
+        showMobilePanel("timeline");
+        showToast("Example added. Tap Generate Scene to build it again.");
+      });
+    });
+
+    document.getElementById("undoBtn").addEventListener("click", undoEdit);
+    document.getElementById("redoBtn").addEventListener("click", redoEdit);
+
+    function isEditingField(target) {
+      if (!target) return false;
+      const tag = target.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable === true;
+    }
+
+    function togglePlayback() {
       if (state.isRecording) return;
-      buildTimelineFromScript(scriptInput.value);
-      state.isPlaying = true;
+      if (!state.isPlaying && state.currentTime >= state.totalDuration - 0.02) state.currentTime = 0;
+      state.isPlaying = !state.isPlaying;
       updatePlayPauseUI();
-      showToast(`Generated ${state.timeline.length} animated action clips`);
+    }
+
+    function stepTimelineBy(delta) {
+      if (state.isRecording || !state.totalDuration) return;
+      state.isPlaying = false;
+      updatePlayPauseUI();
+      state.currentTime = Math.max(0, Math.min(state.totalDuration, state.currentTime + delta));
+      syncScrubberUI();
+      evaluatePoseAtTime(state.currentTime);
+    }
+
+    function deleteSelectedClipAt(index) {
+      if (state.isRecording) return;
+      if (!state.timeline[index]) return;
+      if (state.timeline.length <= 1) {
+        showToast("Keep at least one clip.");
+        return;
+      }
+      const label = state.timeline[index].label;
+      pushHistory();
+      state.timeline.splice(index, 1);
+      refreshAfterTimelineEdit(label + " deleted", Math.min(index, state.timeline.length - 1), true);
+    }
+
+    document.addEventListener("keydown", event => {
+      if (isEditingField(event.target)) return;
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redoEdit(); else undoEdit();
+        return;
+      }
+      const tag = event.target && event.target.tagName;
+      if (event.key === " " || event.code === "Space") {
+        if (tag === "BUTTON" || tag === "A") return; // let the focused control handle its own space press
+        event.preventDefault();
+        togglePlayback();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        stepTimelineBy(-0.2);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        stepTimelineBy(0.2);
+      } else if (event.key === "Delete") {
+        if (state.selectedClipIndex >= 0) {
+          event.preventDefault();
+          deleteSelectedClipAt(state.selectedClipIndex);
+        }
+      }
     });
 
     const editorSidebar = document.getElementById("editorSidebar");
     const toggleSidebarBtn = document.getElementById("toggleSidebarBtn");
+    document.getElementById("closeSidebarBtn").addEventListener("click", () => {
+      if (!editorSidebar.classList.contains("is-collapsed")) toggleSidebarBtn.click();
+    });
     toggleSidebarBtn.addEventListener("click", () => {
       const collapsed = editorSidebar.classList.toggle("is-collapsed");
       toggleSidebarBtn.setAttribute("aria-expanded", String(!collapsed));
@@ -2744,9 +3216,9 @@
     // =========================================================================
     document.getElementById("exportBtn").addEventListener("click", () => {
       if (state.isRecording) return;
-      const canvas = renderer.domElement;
-      if (!canvas.captureStream || typeof MediaRecorder === "undefined") {
-        showToast("WebM export is not supported in this browser.");
+      const canvas = renderer ? renderer.domElement : null;
+      if (!canvas || !canvas.captureStream || typeof MediaRecorder === "undefined") {
+        showToast("Video export is not supported in this browser.");
         return;
       }
       const [targetWidth,targetHeight] = document.getElementById("exportResolution").value.split("x").map(Number);
@@ -2775,11 +3247,16 @@
         camera.updateProjectionMatrix();
         renderer.render(scene,camera);
         stream=canvas.captureStream(fps);
-        const mimeTypes=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
+        // Picky list: WebM first (Chrome/Firefox), then MP4 for Safari, which cannot record WebM.
+        const mimeTypes=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4;codecs=avc1.42E01E","video/mp4"];
         const selectedMime=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type))||"";
         const options={videoBitsPerSecond};
         if(selectedMime)options.mimeType=selectedMime;
         recorder=new MediaRecorder(stream,options);
+        // The browser decides the real container. Name the file from what it recorded.
+        const recordedType=()=>recorder.mimeType||selectedMime||"video/webm";
+        const fileExtension=()=>/mp4/i.test(recordedType()) ? ".mp4" : ".webm";
+        const formatLabel=()=>/mp4/i.test(recordedType()) ? "MP4" : "WebM";
         const chunks=[];
         recorder.ondataavailable=event=>{if(event.data&&event.data.size>0)chunks.push(event.data);};
         recorder.onerror=()=>{
@@ -2787,36 +3264,36 @@
           state.isRecording=false;state.isPlaying=false;restoreViewport();
           if(stream)stream.getTracks().forEach(track=>track.stop());
           document.getElementById("recordingOverlay").classList.add("hidden");
-          document.getElementById("exportBtnText").textContent="Export WebM";
-          showToast("WebM recording failed.");
+          document.getElementById("exportBtnText").textContent="Export";
+          showToast("Video recording failed.");
         };
         recorder.onstop=()=>{
           if(stopTimer)clearInterval(stopTimer);
           if(stream)stream.getTracks().forEach(track=>track.stop());
           restoreViewport();
-          const blob=new Blob(chunks,{type:"video/webm"});
+          const blob=new Blob(chunks,{type:recordedType()});
           if(blob.size){
             const url=URL.createObjectURL(blob),link=document.createElement("a");
             link.href=url;
-            link.download="scriptmotion-3d-"+targetWidth+"x"+targetHeight+"-"+fps+"fps-"+Date.now()+".webm";
+            link.download="scriptmotion-3d-"+targetWidth+"x"+targetHeight+"-"+fps+"fps-"+Date.now()+fileExtension();
             document.body.appendChild(link);link.click();document.body.removeChild(link);
             setTimeout(()=>URL.revokeObjectURL(url),2000);
-            showToast("WebM exported at "+targetWidth+"×"+targetHeight+", "+fps+" FPS.");
-          }else showToast("The WebM export was empty. Try recording again.");
+            showToast(formatLabel()+" video exported at "+targetWidth+"×"+targetHeight+", "+fps+" FPS.");
+          }else showToast("The exported video was empty. Try recording again.");
           state.isRecording=false;state.isPlaying=false;updatePlayPauseUI();
           document.getElementById("recordingOverlay").classList.add("hidden");
-          document.getElementById("exportBtnText").textContent="Export WebM";
+          document.getElementById("exportBtnText").textContent="Export";
           handleResize();
         };
         state.isRecording=true;state.currentTime=0;state.isPlaying=true;updatePlayPauseUI();evaluatePoseAtTime(0);
         document.getElementById("recordingOverlay").classList.remove("hidden");
-        document.getElementById("recordingText").textContent="Recording WebM... 0%";
-        document.getElementById("exportBtnText").textContent="Recording...";
+        document.getElementById("recordingText").textContent="Recording… 0%";
+        document.getElementById("exportBtnText").textContent="Recording…";
         setExportSettingsOpen(false);
         recorder.start(250);
         stopTimer=setInterval(()=>{
           const pct=Math.min(100,Math.round((state.currentTime/Math.max(state.totalDuration,.001))*100));
-          document.getElementById("recordingText").textContent="Recording WebM... "+pct+"%";
+          document.getElementById("recordingText").textContent="Recording… "+pct+"%";
           if(!state.isRecording||state.currentTime>=state.totalDuration-.015){
             clearInterval(stopTimer);
             if(recorder.state==="recording")recorder.stop();
@@ -2828,8 +3305,8 @@
         if(stream)stream.getTracks().forEach(track=>track.stop());
         state.isRecording=false;state.isPlaying=false;restoreViewport();
         document.getElementById("recordingOverlay").classList.add("hidden");
-        document.getElementById("exportBtnText").textContent="Export WebM";
-        showToast("Could not start WebM recording: "+(error&&error.message?error.message:"unknown error"));
+        document.getElementById("exportBtnText").textContent="Export";
+        showToast("Could not start video recording: "+(error&&error.message?error.message:"unknown error"));
       }
     });
 
@@ -2837,7 +3314,7 @@
     // 11. RESPONSIVE RESIZE & ANIMATION LOOP
     // =========================================================================
     function handleResize() {
-      if (state.isRecording) return;
+      if (state.isRecording || !renderer) return;
       const width = Math.max(container.clientWidth,1);
       const height = Math.max(container.clientHeight,1);
       camera.aspect = width / height;
@@ -2880,16 +3357,48 @@
       }
 
       updateCameraRig();
-      renderer.render(scene, camera);
+      if (renderer && !webglContextLost) renderer.render(scene, camera);
     }
 
     // Initialize on window load
     window.onload = function () {
       handleResize();
-      scriptInput.value = SCRIPT_PRESETS.ambush;
-      buildTimelineFromScript(scriptInput.value);
+
+      // Restore the last session when the stored project is valid; otherwise start with the demo preset.
+      let restored = false;
+      const saved = readAutosave();
+      if (saved) {
+        try {
+          loadProjectData(saved, { silent: true });
+          restored = true;
+        } catch (error) {
+          restored = false;
+        }
+      }
+      if (!restored) {
+        // First visit: an empty script box with example prompts, so a new user knows what to type.
+        scriptInput.value = "";
+        renderParserDiagnostics("");
+        state.timeline = [];
+        state.selectedClipIndex = -1;
+        state.isPlaying = false;
+        recalculateTimeline();
+        renderTimelineUI();
+        updatePlayPauseUI();
+      }
+      updateEmptyState();
+      showMobilePanel("timeline");
+
+      // The tools sidebar starts closed on small screens so it does not cover the viewport.
+      if (window.innerWidth < 1024 && !editorSidebar.classList.contains("is-collapsed")) toggleSidebarBtn.click();
+
+      undoStack.length = 0;
+      redoStack.length = 0;
+      updateHistoryButtons();
+      autosaveEnabled = true;
       lastTimestamp = performance.now();
       requestAnimationFrame(animate);
+      if (restored) showToast("Restored your last session.");
     };
   </script>
 </body>
