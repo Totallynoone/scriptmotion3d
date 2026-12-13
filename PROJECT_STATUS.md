@@ -1,7 +1,7 @@
 # ScriptMotion 3D — Project Status
 
 **Last updated:** 2026-12-13  
-**Current Version:** v0.8.2 (Ground Coverage for Big Models)  
+**Current Version:** v0.8.3 (Side Shadow and Throttled Ground Rebuild)  
 **Repository:** https://github.com/Totallynoone/scriptmotion3d  
 **Branch:** `main`
 

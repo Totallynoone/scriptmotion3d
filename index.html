@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ScriptMotion 3D — Script-to-Animation Studio v0.8.2</title>
+  <title>ScriptMotion 3D — Script-to-Animation Studio v0.8.3</title>
   <meta name="description" content="Turn a written script into a 3D animated scene in the browser. Build a timeline, adjust each clip, and export a video." />
   <meta name="theme-color" content="#090b10" />
   <meta property="og:type" content="website" />
@@ -189,7 +189,7 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="whitespace-nowrap text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="hidden sm:inline text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.8.2</span>
+          <span class="hidden sm:inline text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.8.3</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -491,7 +491,7 @@
   <!-- QUIET FOOTER -->
   <footer class="shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 border-t border-slate-800/60 text-[10px] text-slate-600">
     <span>ScriptMotion 3D · single-file studio</span>
-    <span class="font-mono">v0.8.2</span>
+    <span class="font-mono">v0.8.3</span>
   </footer>
 
   <!-- EXPORT DIALOG -->
@@ -662,7 +662,7 @@
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xffedd5, 1.35);
-    keyLight.position.set(6, 10, 6);
+    keyLight.position.set(6, 10, -6);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 1024;
     keyLight.shadow.mapSize.height = 1024;
@@ -758,7 +758,8 @@
       // Shadow: fit the whole character, even when the raw scale makes it huge.
       const shadowExtent = Math.max(9, radius * 1.6 + 3);
       const lightDistance = Math.max(16, radius * 2.6 + 8);
-      const lightDir = new THREE.Vector3(6, 10, 6).normalize();
+      // Light from the side so the shadow falls beside the character, not behind it.
+      const lightDir = new THREE.Vector3(6, 10, -6).normalize();
       keyLight.position.set(centerX + lightDir.x * lightDistance, lightDir.y * lightDistance, centerZ + lightDir.z * lightDistance);
       keyLight.target.position.set(centerX, Math.min(topY * 0.5, radius), centerZ);
       keyLight.target.updateMatrixWorld(true);
@@ -786,6 +787,26 @@
       camera.far = Math.max(camera.far, camDistance + floorSize * 1.35);
       camera.updateProjectionMatrix();
       if (scene.fog) scene.fog.density = 0.032 * Math.min(1, 30 / Math.max(reach, 30));
+    }
+
+    // Throttle heavy ground rebuilds while the scale slider is dragged.
+    let groundCoverageThrottleTimer = null;
+    let groundCoverageLastRun = 0;
+    const GROUND_COVERAGE_THROTTLE_MS = 120;
+    function requestGroundCoverage() {
+      const now = performance.now();
+      const elapsed = now - groundCoverageLastRun;
+      if (elapsed >= GROUND_COVERAGE_THROTTLE_MS) {
+        groundCoverageLastRun = now;
+        updateGroundCoverage();
+        return;
+      }
+      if (groundCoverageThrottleTimer) clearTimeout(groundCoverageThrottleTimer);
+      groundCoverageThrottleTimer = setTimeout(() => {
+        groundCoverageThrottleTimer = null;
+        groundCoverageLastRun = performance.now();
+        updateGroundCoverage();
+      }, GROUND_COVERAGE_THROTTLE_MS - elapsed);
     }
 
     // =========================================================================
@@ -1366,7 +1387,8 @@
       if (sizeLabel) sizeLabel.textContent = multiplier.toFixed(3) + "x";
 
       // The raw scale changed the character size, so grow or shrink the ground to match.
-      updateGroundCoverage();
+      // Throttle the heavy rebuild while the slider is dragged.
+      requestGroundCoverage();
 
       return true;
     }
@@ -2776,6 +2798,10 @@
       const sizeInput = document.getElementById("glbSizeInput");
       if (sizeInput) sizeInput.value = String(value);
       updateImportedModelScale();
+    });
+    // Flush the throttled ground rebuild when dragging ends.
+    document.getElementById("glbSizeSlider").addEventListener("change", () => {
+      updateGroundCoverage();
     });
     document.getElementById("glbSizeInput").addEventListener("input", event => {
       const value = Number(event.target.value);
