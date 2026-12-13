@@ -93,6 +93,19 @@
     .clip-setting-row { display: grid; grid-template-columns: minmax(76px, 0.8fr) minmax(100px, 2fr) auto; align-items: center; gap: 10px; }
     .clip-setting-row input[type="range"] { width: 100%; min-width: 0; min-height: 32px; }
     .clip-setting-value { min-width: 54px; text-align: right; font-variant-numeric: tabular-nums; }
+    button, select, textarea, input { transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, color 160ms ease, transform 120ms ease; }
+    button:not(:disabled):hover { filter: brightness(1.08); }
+    button:not(:disabled):active { transform: translateY(1px); }
+    .editor-sidebar { background: rgba(10,15,25,.78); backdrop-filter: blur(22px) saturate(145%); -webkit-backdrop-filter: blur(22px) saturate(145%); transition: opacity 180ms ease, transform 220ms ease; }
+    .editor-sidebar.is-collapsed { display: none; }
+    #canvasContainer { position: absolute; inset: 0; }
+    #canvasContainer canvas { width: 100%; height: 100%; }
+    #bottomEditorPanel { overscroll-behavior: contain; }
+    @media (max-width: 1023px) {
+      #editorSidebar { position: absolute; z-index: 30; top: 0; right: 0; bottom: 0; width: min(88vw,360px); max-height: none; border-left: 1px solid rgba(148,163,184,.2); border-top: 0; }
+      #editorSidebar.is-collapsed { display: none; }
+      #bottomEditorPanel { height: 48%; min-height: 220px; max-height: 58%; }
+    }
   </style>
 </head>
 <body class="flex flex-col h-screen bg-[#090b10] text-slate-200 font-sans select-none">
@@ -128,14 +141,25 @@
         </svg>
         <span id="exportBtnText">Export WebM</span>
       </button>
+      <div class="relative">
+        <button id="exportSettingsToggle" type="button" aria-expanded="false" aria-controls="exportSettingsPanel" title="WebM export settings" class="ml-1 rounded-lg border border-slate-700 bg-slate-800/90 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/50 hover:bg-slate-700">⚙</button>
+        <div id="exportSettingsPanel" class="hidden absolute right-0 top-11 z-50 w-64 rounded-xl border border-slate-700/80 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-2xl">
+          <div class="mb-3 flex items-center justify-between"><span class="text-xs font-bold text-white">WebM Export Settings</span><button id="closeExportSettings" type="button" class="rounded px-2 py-1 text-slate-400 transition hover:bg-slate-800 hover:text-white">✕</button></div>
+          <label class="mb-3 block"><span class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Resolution</span><select id="exportResolution" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="1280x720">720p · 1280 × 720</option><option value="1920x1080" selected>1080p · 1920 × 1080</option><option value="2560x1440">1440p · 2560 × 1440</option></select></label>
+          <label class="mb-3 block"><span class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Frame Rate</span><select id="exportFPS" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label>
+          <label class="mb-3 block"><span class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Video Bitrate</span><select id="exportBitrate" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="5000000">5 Mbps</option><option value="10000000" selected>10 Mbps</option><option value="20000000">20 Mbps</option></select></label>
+          <p class="text-[10px] leading-relaxed text-slate-500">Higher resolution and bitrate increase render load and file size.</p>
+        </div>
+      </div>
     </div>
   </header>
 
   <!-- MAIN WORKSPACE: Responsive Split (Viewport Top/Left, Controls Bottom/Right) -->
-  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
-
-    <!-- 3D VIEWPORT PANEL -->
-    <section class="relative w-full lg:w-[62%] h-[44vh] sm:h-[50vh] lg:h-full bg-[#07090d] border-b lg:border-b-0 lg:border-r border-slate-800/80 shrink-0">
+  <!-- EDITOR WORKSPACE -->
+  <main class="flex-1 min-h-0 flex flex-col overflow-hidden">
+    <div class="relative flex-1 min-h-0 flex overflow-hidden">
+    <!-- FULL-HEIGHT 3D VIEWPORT -->
+    <section class="relative flex-1 min-w-0 min-h-0 bg-[#07090d] border-b border-slate-800/80">
       <div id="canvasContainer" class="w-full h-full relative"></div>
 
       <!-- Top-Left Viewport Overlay: Active Action & Coordinates -->
@@ -167,9 +191,78 @@
 
     <!-- SCRIPT DIRECTOR & TIMELINE PANEL -->
     <section class="flex-1 flex flex-col bg-[#0c1017] overflow-y-auto">
+      <div class="absolute top-3 right-3 z-20"><button id="toggleSidebarBtn" type="button" aria-expanded="true" aria-controls="editorSidebar" class="rounded-lg border border-slate-700/80 bg-slate-900/80 px-3 py-2 text-[11px] font-semibold text-slate-200 shadow-lg backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-800">Hide Editor Tools</button></div>
+    </div>
+    <aside id="editorSidebar" class="editor-sidebar w-full max-h-[42vh] shrink-0 overflow-y-auto border-t border-white/10 bg-slate-950/75 p-3 shadow-2xl backdrop-blur-2xl lg:w-[350px] lg:max-h-none lg:border-l lg:border-t-0">
+      <div class="mb-3 flex items-center justify-between"><div><div class="text-xs font-bold uppercase tracking-[0.16em] text-slate-100">Character Setup</div><p class="mt-1 text-[10px] text-slate-500">Model import · animation mapping · bone controls</p></div><span class="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[9px] font-mono text-slate-400">TOOLS</span></div>
+      <div class="space-y-3"><div class="rounded-xl border border-violet-500/25 bg-violet-500/5 p-3">
+<div class="mb-2"><div class="text-[10px] font-semibold uppercase tracking-wider text-violet-300">Character Model</div><p class="mt-1 text-[10px] text-slate-400">Import a GLB/GLTF character and adjust its scale.</p></div>
+<div class="flex flex-wrap items-center gap-2"><button id="loadGLBBtn" type="button" class="min-h-9 rounded-lg bg-violet-500/20 border border-violet-400/50 px-3 text-xs font-semibold text-violet-100 transition hover:bg-violet-500/30">＋ Load GLB</button><input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" /><span id="glbImportStatus" class="min-w-0 flex-1 text-[10px] text-slate-400">No model imported</span></div>
 
-      <!-- TIMELINE & PLAYBACK SECTION -->
-      <div class="p-3 sm:p-4 border-b border-slate-800/80 bg-[#0e131c]">
+        <div id="glbImportToolbar" class="mt-3">
+
+          <div id="glbSizeControl" class="hidden flex-1 min-w-[230px] rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Scale Multiplier</label>
+              <span id="glbSizeValue" class="text-[10px] font-mono text-emerald-200">1.000x</span>
+            </div>
+            <input id="glbSizeSlider" type="range" min="0.001" max="5" step="0.001" value="1" class="mt-2 w-full" />
+            <div class="mt-1 flex items-center gap-2">
+              <span class="text-[9px] text-slate-500">Exact multiplier</span>
+              <input id="glbSizeInput" type="number" min="0.001" max="5" step="0.001" value="1" class="w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs font-mono text-slate-100" />
+              <span class="text-[9px] text-slate-500">×</span>
+            </div>
+            <div class="mt-1 text-[9px] text-slate-500">Applies a direct scale multiplier to the imported character.</div>
+          </div>
+        </div>
+</div>
+        <div id="glbAnimationMappingSection" class="rounded-xl border border-sky-500/25 bg-sky-500/5 p-3">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">Animation Mapping</span>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] text-slate-400">Assign imported clips to timeline actions or use procedural bone override</span>
+              <button id="debugBonesBtn" type="button" class="shrink-0 rounded-md border border-slate-600 bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-slate-700">Debug Bones</button>
+            </div>
+          </div>
+          <div class="mb-2 flex flex-wrap items-end gap-2">
+            <label for="glbBoneAxisFix" class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Bone Axis Fix (X,Y,Z)</span>
+              <input id="glbBoneAxisFix" type="text" value="1, 1, 1" placeholder="1, -1, 1"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:border-sky-500 focus:outline-none" />
+            </label>
+            <button id="applyGlbBoneAxisFix" type="button"
+              class="shrink-0 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25">Apply</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Idle Action</span>
+              <select id="glbMapIdle" data-action="idle" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Walk Action</span>
+              <select id="glbMapWalk" data-action="walk" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Run Action</span>
+              <select id="glbMapRun" data-action="run" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Attack Action</span>
+              <select id="glbMapAttack" data-action="attack" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+          </div>
+        </div></div>
+    </aside>
+    <section id="bottomEditorPanel" class="h-[48%] min-h-[250px] max-h-[58%] shrink-0 overflow-y-auto border-t border-slate-700/80 bg-[#0c1017]">
+      <div class="border-b border-slate-800/80 bg-[#0e131c] p-3 sm:p-4"><div class="p-3 sm:p-4 border-b border-slate-800/80 bg-[#0e131c]">
         <div class="flex items-center justify-between gap-2 mb-2.5">
           <div class="flex items-center gap-1.5">
             <!-- Restart -->
@@ -220,10 +313,8 @@
           <div id="clipSettingsControls" class="space-y-2"></div>
           <p id="clipSettingsHint" class="mt-2 text-[10px] text-slate-500">Select a timeline block to edit its movement parameters.</p>
         </div>
-      </div>
-
-      <!-- SCRIPT EDITOR & PRESETS -->
-      <div class="p-3 sm:p-4 flex-1 flex flex-col gap-3">
+      </div></div>
+      <div class="flex flex-col gap-3 p-3 sm:p-4"><div class="p-3 sm:p-4 flex-1 flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <label for="scriptInput" class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
             <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -244,70 +335,6 @@
 
         <div id="parserOutput" aria-live="polite" class="flex flex-wrap items-center gap-1.5 min-h-7 rounded-lg border border-slate-800/80 bg-slate-950/70 px-2.5 py-2"><span class="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mr-1">Parser output</span><span class="text-[10px] text-slate-500">Analyzing script…</span></div>
 
-        <!-- Persistent GLB toolbar: stays available after every import. -->
-        <div id="glbImportToolbar" class="flex flex-wrap items-center gap-3 rounded-xl border border-violet-500/25 bg-violet-500/5 p-3">
-
-          <div id="glbSizeControl" class="hidden flex-1 min-w-[230px] rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
-            <div class="flex items-center justify-between gap-2">
-              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Scale Multiplier</label>
-              <span id="glbSizeValue" class="text-[10px] font-mono text-emerald-200">1.000x</span>
-            </div>
-            <input id="glbSizeSlider" type="range" min="0.001" max="5" step="0.001" value="1" class="mt-2 w-full" />
-            <div class="mt-1 flex items-center gap-2">
-              <span class="text-[9px] text-slate-500">Exact multiplier</span>
-              <input id="glbSizeInput" type="number" min="0.001" max="5" step="0.001" value="1" class="w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs font-mono text-slate-100" />
-              <span class="text-[9px] text-slate-500">×</span>
-            </div>
-            <div class="mt-1 text-[9px] text-slate-500">Applies a direct scale multiplier to the imported character.</div>
-          </div>
-        </div>
-
-        <!-- Manual Animation Mapping Section (shown when a GLB is loaded) -->
-        <div id="glbAnimationMappingSection" class="hidden rounded-xl border border-sky-500/25 bg-sky-500/5 p-3">
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">Animation Mapping</span>
-            <div class="flex items-center gap-2">
-              <span class="text-[10px] text-slate-400">Map actions to GLB clips or bone override</span>
-              <button id="debugBonesBtn" type="button" class="shrink-0 rounded-md border border-slate-600 bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-slate-700">Debug Bones</button>
-            </div>
-          </div>
-          <div class="mb-2 flex flex-wrap items-end gap-2">
-            <label for="glbBoneAxisFix" class="flex min-w-0 flex-1 flex-col gap-1">
-              <span class="text-[11px] font-medium text-slate-300">Bone Axis Fix (X,Y,Z)</span>
-              <input id="glbBoneAxisFix" type="text" value="1, 1, 1" placeholder="1, -1, 1"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:border-sky-500 focus:outline-none" />
-            </label>
-            <button id="applyGlbBoneAxisFix" type="button"
-              class="shrink-0 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25">Apply</button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <label class="flex flex-col gap-1">
-              <span class="text-[11px] font-medium text-slate-300">Idle Action</span>
-              <select id="glbMapIdle" data-action="idle" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
-                <option value="None">[None - Use Bone Override]</option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="text-[11px] font-medium text-slate-300">Walk Action</span>
-              <select id="glbMapWalk" data-action="walk" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
-                <option value="None">[None - Use Bone Override]</option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="text-[11px] font-medium text-slate-300">Run Action</span>
-              <select id="glbMapRun" data-action="run" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
-                <option value="None">[None - Use Bone Override]</option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="text-[11px] font-medium text-slate-300">Attack Action</span>
-              <select id="glbMapAttack" data-action="attack" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
-                <option value="None">[None - Use Bone Override]</option>
-              </select>
-            </label>
-          </div>
-        </div>
-
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-[11px] text-slate-400 leading-tight">
             Keywords: <span class="text-slate-300 font-mono">walk, run, turn left/right, jump, crouch/notice, draw, attack/slash, wave, idle</span>
@@ -316,9 +343,7 @@
             <button id="saveProjectBtn" type="button" class="min-h-9 px-3 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 active:bg-slate-600 transition">Save Project</button>
             <button id="loadProjectBtn" type="button" class="min-h-9 px-3 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 active:bg-slate-600 transition">Load Project</button>
             <input id="loadProjectInput" type="file" accept=".json,application/json" class="hidden" />
-            <button id="loadGLBBtn" type="button" class="shrink-0 min-h-9 px-3 rounded-lg bg-violet-500/20 border border-violet-400/50 text-violet-100 hover:bg-violet-500/30 text-xs font-semibold transition">＋ Load GLB</button>
-            <input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" />
-            <span id="glbImportStatus" class="text-[10px] text-slate-400">No model imported</span>
+
           </div>
 
           <button id="generateBtn" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition active:scale-95">
@@ -343,9 +368,9 @@
             <!-- Cue pills populated by JS -->
           </div>
         </div>
-      </div>
+      </div></div>
     </section>
-  </main>
+  </main>n>
 
   <!-- TOAST NOTIFICATION (Replaces alert()) -->
   <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-xs px-4 py-2.5 rounded-xl bg-slate-900/95 border border-slate-700 text-xs text-slate-100 shadow-2xl backdrop-blur-md transition-all"></div>
@@ -2676,6 +2701,27 @@
       showToast(`Generated ${state.timeline.length} animated action clips`);
     });
 
+    const editorSidebar = document.getElementById("editorSidebar");
+    const toggleSidebarBtn = document.getElementById("toggleSidebarBtn");
+    toggleSidebarBtn.addEventListener("click", () => {
+      const collapsed = editorSidebar.classList.toggle("is-collapsed");
+      toggleSidebarBtn.setAttribute("aria-expanded", String(!collapsed));
+      toggleSidebarBtn.textContent = collapsed ? "Show Editor Tools" : "Hide Editor Tools";
+      requestAnimationFrame(handleResize);
+    });
+
+    const exportSettingsPanel = document.getElementById("exportSettingsPanel");
+    const exportSettingsToggle = document.getElementById("exportSettingsToggle");
+    function setExportSettingsOpen(open) {
+      exportSettingsPanel.classList.toggle("hidden", !open);
+      exportSettingsToggle.setAttribute("aria-expanded", String(open));
+    }
+    exportSettingsToggle.addEventListener("click", () => setExportSettingsOpen(exportSettingsPanel.classList.contains("hidden")));
+    document.getElementById("closeExportSettings").addEventListener("click", () => setExportSettingsOpen(false));
+    document.addEventListener("pointerdown", event => {
+      if (!exportSettingsPanel.contains(event.target) && !exportSettingsToggle.contains(event.target)) setExportSettingsOpen(false);
+    });
+
     // Event Listeners: Camera Presets
     document.querySelectorAll(".cam-btn").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -2700,75 +2746,92 @@
     // =========================================================================
     document.getElementById("exportBtn").addEventListener("click", () => {
       if (state.isRecording) return;
-
       const canvas = renderer.domElement;
       if (!canvas.captureStream || typeof MediaRecorder === "undefined") {
         showToast("WebM export is not supported in this browser.");
         return;
       }
-
+      const [targetWidth,targetHeight] = document.getElementById("exportResolution").value.split("x").map(Number);
+      const fps = Number(document.getElementById("exportFPS").value);
+      const videoBitsPerSecond = Number(document.getElementById("exportBitrate").value);
+      if (![1280,1920,2560].includes(targetWidth) || ![720,1080,1440].includes(targetHeight) || ![30,60].includes(fps) || ![5000000,10000000,20000000].includes(videoBitsPerSecond)) {
+        showToast("Invalid export settings.");
+        return;
+      }
+      const previousPixelRatio = renderer.getPixelRatio();
+      const previousAspect = camera.aspect;
+      let stream=null, recorder=null, stopTimer=null, restored=false;
+      const restoreViewport=()=>{
+        if(restored)return;
+        restored=true;
+        renderer.setPixelRatio(previousPixelRatio);
+        renderer.setSize(Math.max(container.clientWidth,1),Math.max(container.clientHeight,1),false);
+        camera.aspect=previousAspect;
+        camera.updateProjectionMatrix();
+      };
       try {
-        const stream = canvas.captureStream(30);
-        const mimeTypes = [
-          "video/webm;codecs=vp9",
-          "video/webm;codecs=vp8",
-          "video/webm"
-        ];
-        const selectedMime = mimeTypes.find(type => MediaRecorder.isTypeSupported(type)) || "";
-        const recorder = selectedMime ? new MediaRecorder(stream, { mimeType: selectedMime }) : new MediaRecorder(stream);
-
-        const chunks = [];
-        recorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) chunks.push(e.data);
-        };
-
-        recorder.onstop = () => {
-          stream.getTracks().forEach(track => track.stop());
-          const blob = new Blob(chunks, { type: "video/webm" });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `scriptmotion-3d-${Date.now()}.webm`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          setTimeout(() => URL.revokeObjectURL(url), 2000);
-
-          state.isRecording = false;
+        // Temporarily resize the WebGL drawing buffer; CSS viewport dimensions remain unchanged.
+        renderer.setPixelRatio(1);
+        renderer.setSize(targetWidth,targetHeight,false);
+        camera.aspect=targetWidth/targetHeight;
+        camera.updateProjectionMatrix();
+        renderer.render(scene,camera);
+        stream=canvas.captureStream(fps);
+        const mimeTypes=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
+        const selectedMime=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type))||"";
+        const options={videoBitsPerSecond};
+        if(selectedMime)options.mimeType=selectedMime;
+        recorder=new MediaRecorder(stream,options);
+        const chunks=[];
+        recorder.ondataavailable=event=>{if(event.data&&event.data.size>0)chunks.push(event.data);};
+        recorder.onerror=()=>{
+          if(stopTimer)clearInterval(stopTimer);
+          state.isRecording=false;state.isPlaying=false;restoreViewport();
+          if(stream)stream.getTracks().forEach(track=>track.stop());
           document.getElementById("recordingOverlay").classList.add("hidden");
-          document.getElementById("exportBtnText").textContent = "Export WebM";
-          showToast("WebM video downloaded!");
+          document.getElementById("exportBtnText").textContent="Export WebM";
+          showToast("WebM recording failed.");
         };
-
-        // Start playback from 0.0s for a clean full take
-        state.isRecording = true;
-        state.currentTime = 0;
-        state.isPlaying = true;
-        updatePlayPauseUI();
-        evaluatePoseAtTime(0);
-
+        recorder.onstop=()=>{
+          if(stopTimer)clearInterval(stopTimer);
+          if(stream)stream.getTracks().forEach(track=>track.stop());
+          restoreViewport();
+          const blob=new Blob(chunks,{type:"video/webm"});
+          if(blob.size){
+            const url=URL.createObjectURL(blob),link=document.createElement("a");
+            link.href=url;
+            link.download="scriptmotion-3d-"+targetWidth+"x"+targetHeight+"-"+fps+"fps-"+Date.now()+".webm";
+            document.body.appendChild(link);link.click();document.body.removeChild(link);
+            setTimeout(()=>URL.revokeObjectURL(url),2000);
+            showToast("WebM exported at "+targetWidth+"×"+targetHeight+", "+fps+" FPS.");
+          }else showToast("The WebM export was empty. Try recording again.");
+          state.isRecording=false;state.isPlaying=false;updatePlayPauseUI();
+          document.getElementById("recordingOverlay").classList.add("hidden");
+          document.getElementById("exportBtnText").textContent="Export WebM";
+          handleResize();
+        };
+        state.isRecording=true;state.currentTime=0;state.isPlaying=true;updatePlayPauseUI();evaluatePoseAtTime(0);
         document.getElementById("recordingOverlay").classList.remove("hidden");
-        document.getElementById("exportBtnText").textContent = "Recording...";
-
-        recorder.start();
-
-        // Stop automatically once full duration finishes
-        const checkStopInterval = setInterval(() => {
-          const pct = Math.min(100, Math.round((state.currentTime / state.totalDuration) * 100));
-          document.getElementById("recordingText").textContent = `Recording WebM... ${pct}%`;
-
-          if (!state.isRecording || state.currentTime >= state.totalDuration - 0.015) {
-            clearInterval(checkStopInterval);
-            if (recorder.state === "recording") {
-              recorder.stop();
-            }
+        document.getElementById("recordingText").textContent="Recording WebM... 0%";
+        document.getElementById("exportBtnText").textContent="Recording...";
+        setExportSettingsOpen(false);
+        recorder.start(250);
+        stopTimer=setInterval(()=>{
+          const pct=Math.min(100,Math.round((state.currentTime/Math.max(state.totalDuration,.001))*100));
+          document.getElementById("recordingText").textContent="Recording WebM... "+pct+"%";
+          if(!state.isRecording||state.currentTime>=state.totalDuration-.015){
+            clearInterval(stopTimer);
+            if(recorder.state==="recording")recorder.stop();
           }
-        }, 60);
-      } catch (err) {
-        state.isRecording = false;
+        },60);
+      } catch(error) {
+        if(stopTimer)clearInterval(stopTimer);
+        if(recorder&&recorder.state==="recording")recorder.stop();
+        if(stream)stream.getTracks().forEach(track=>track.stop());
+        state.isRecording=false;state.isPlaying=false;restoreViewport();
         document.getElementById("recordingOverlay").classList.add("hidden");
-        document.getElementById("exportBtnText").textContent = "Export WebM";
-        showToast("Could not start WebM recording.");
+        document.getElementById("exportBtnText").textContent="Export WebM";
+        showToast("Could not start WebM recording: "+(error&&error.message?error.message:"unknown error"));
       }
     });
 
@@ -2776,11 +2839,12 @@
     // 11. RESPONSIVE RESIZE & ANIMATION LOOP
     // =========================================================================
     function handleResize() {
-      const width = container.clientWidth;
-      const height = Math.max(container.clientHeight, 1);
+      if (state.isRecording) return;
+      const width = Math.max(container.clientWidth,1);
+      const height = Math.max(container.clientHeight,1);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      renderer.setSize(width, height);
+      renderer.setSize(width,height,false);
     }
 
     window.addEventListener("resize", handleResize);
