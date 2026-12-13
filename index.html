@@ -271,6 +271,15 @@
               <button id="debugBonesBtn" type="button" class="shrink-0 rounded-md border border-slate-600 bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-slate-700">Debug Bones</button>
             </div>
           </div>
+          <div class="mb-2 flex flex-wrap items-end gap-2">
+            <label for="glbBoneAxisFix" class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Bone Axis Fix (X,Y,Z)</span>
+              <input id="glbBoneAxisFix" type="text" value="1, 1, 1" placeholder="1, -1, 1"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:border-sky-500 focus:outline-none" />
+            </label>
+            <button id="applyGlbBoneAxisFix" type="button"
+              class="shrink-0 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25">Apply</button>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <label class="flex flex-col gap-1">
               <span class="text-[11px] font-medium text-slate-300">Idle Action</span>
@@ -943,22 +952,39 @@
         const bone = state.glbBones[boneKey];
         const source = pose[GLB_BONE_POSE_KEY[boneKey]];
         if (!bone || !source) continue;
+
+        // Apply the rig-specific axis signs to each local Euler component BEFORE
+        // converting the delta to a quaternion and composing it with the rest pose.
         const axis = GLB_BONE_AXIS[boneKey] || [1, 1, 1];
-        const x = source.x * axis[0];
-        const y = source.y * axis[1];
-        const z = source.z * axis[2];
+        _glbPoseEuler.set(
+          source.x * axis[0],
+          source.y * axis[1],
+          source.z * axis[2],
+          "XYZ"
+        );
+
         const rest = state.glbBoneRest.get(bone);
         if (GLB_BONE_REST_RELATIVE && rest) {
-          _glbPoseEuler.set(x, y, z, "XYZ");
           bone.quaternion.copy(rest).multiply(_glbPoseDelta.setFromEuler(_glbPoseEuler));
         } else {
-          bone.rotation.set(x, y, z);
+          bone.rotation.set(_glbPoseEuler.x, _glbPoseEuler.y, _glbPoseEuler.z, "XYZ");
         }
       }
     }
 
     function syncGLBAnimation(segment) {
       if (!glbMixer || !loadedGLB || !segment || activeGLBSegment === segment) return;
+
+      // A clipless GLB cannot be driven by AnimationMixer. Force the procedural
+      // skeleton path immediately, regardless of the per-action mapping UI.
+      if (!glbAnimationClips || glbAnimationClips.length === 0) {
+        glbMixer.stopAllAction();
+        activeGLBAction = null;
+        state.glbOverride = true;
+        resetGLBBonesToRest();
+        activeGLBSegment = segment;
+        return;
+      }
 
       const mappedChoice = state.glbMap && Object.prototype.hasOwnProperty.call(state.glbMap, segment.type)
         ? state.glbMap[segment.type]
@@ -1132,6 +1158,31 @@
 
     document.getElementById("debugBonesBtn").addEventListener("click", debugGLBBones);
 
+    function applyGLBBoneAxisFix() {
+      const input = document.getElementById("glbBoneAxisFix");
+      if (!input) return;
+      const values = input.value.split(",").map(value => Number(value.trim()));
+      if (values.length !== 3 || values.some(value => !Number.isFinite(value))) {
+        showToast("Enter exactly three numeric axis values, e.g. 1, -1, 1.");
+        return;
+      }
+
+      const axis = values.slice();
+      GLB_BONE_AXIS.leftArm = axis.slice();
+      GLB_BONE_AXIS.rightArm = axis.slice();
+      activeGLBSegment = null;
+      evaluatePoseAtTime(state.currentTime);
+      showToast("Arm bone axis fix applied: " + axis.join(", "));
+    }
+
+    document.getElementById("applyGlbBoneAxisFix").addEventListener("click", applyGLBBoneAxisFix);
+    document.getElementById("glbBoneAxisFix").addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        applyGLBBoneAxisFix();
+      }
+    });
+
     function loadGLBFile(file) {
       if (!file) return;
 
@@ -1193,6 +1244,14 @@
         glbMixer = new THREE.AnimationMixer(loadedGLBModel);
         activeGLBAction = null;
         activeGLBSegment = null;
+
+        // Clipless imports start in procedural mode; syncGLBAnimation also
+        // enforces this when the first timeline segment is evaluated.
+        if (glbAnimationClips.length === 0) {
+          glbMixer.stopAllAction();
+          state.glbOverride = true;
+          resetGLBBonesToRest();
+        }
 
         const clipNames = glbAnimationClips.map(clip => clip.name || "(unnamed)");
         showToast(clipNames.length
