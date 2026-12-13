@@ -1,9 +1,9 @@
 # ScriptMotion 3D — Project Status
 
 **Last updated:** 2026-12-13  
-**Current Version:** v0.7.1 (AI Compiler + GLB Importer)  
+**Current Version:** v0.8.0 (Character Bar + Export Dialog)  
 **Repository:** https://github.com/Totallynoone/scriptmotion3d  
-**Branch:** `main` (review branch: `fix/polish-2026-12-13`)
+**Branch:** `main`
 
 ## 1. Project Overview
 
@@ -29,13 +29,17 @@ The following are present in the current source. This is source-level confirmati
 - **Animation Matching:** Matches timeline actions against animation names using aliases and exact/partial matching (for example Walk, Run, Jump, Attack, and Idle).
 - **Pose Evaluation:** `calculatePoseAtTime()` computes procedural pose data; smoothstep easing is present in the pose evaluation.
 - **Project Save/Load:** Portable JSON project save/load. Preserve the existing schema and backward compatibility when changing serialization.
+- **Export Dialog:** The header button opens one dialog with resolution, frame rate, bitrate, timeline length, an estimated file size and a progress bar. Recording starts only from “Start export” in the dialog; Escape or a backdrop click closes it. The file downloads when the recording ends, and the dialog reports the result.
 - **Video Export:** Uses `canvas.captureStream()` and `MediaRecorder`. The mime list tries WebM (VP9, VP8) first and then MP4 for browsers that cannot record WebM, such as Safari. The blob type comes from `recorder.mimeType` (fallback: the selected mime, then `video/webm`) and the file extension follows the real container (`.mp4` or `.webm`). Button, banner and toast text say “video” instead of naming a format in advance.
 - **WebGL Failure Handling:** Renderer creation is guarded. Missing WebGL, or a `webglcontextlost` event, shows a plain message in the viewport area instead of a black box; `webglcontextrestored` clears it and redraws. No exception is thrown.
-- **Mobile Layout:** Below 640 px the bottom panel becomes tabs (Timeline, Clip, Script) so the viewport, script box, timeline and clip settings do not compete for height. Timeline blocks wrap into equal cells instead of scrolling sideways. Every button and select is at least 44 px tall. Pinch-zoom is enabled. The tools sidebar starts closed on small screens and has its own close button.
+- **Character Bar:** `#modelBar` sits at the top of the editor panel, full width, and stays visible (sticky on phones). It holds Load GLB, the file status and the scale slider plus exact multiplier, so the scale stays in view while clip settings are edited. Animation Mapping (clip-to-action selects, bone axis fix, Debug Bones) is the Mapping tab / right column.
+- **Desktop Layout:** The viewport is on top. The editor panel below splits into two independent scroll areas: timeline and script on the left, Clip Settings and Animation Mapping on the right. The character bar spans both, above them.
+- **Mobile Layout:** Below 640 px the bottom panel becomes tabs (Timeline, Clip, Mapping, Script) so the viewport, script box, timeline and clip settings do not compete for height. Timeline blocks wrap into equal cells instead of scrolling sideways. Every button and select is at least 44 px tall. Pinch-zoom is enabled.
 - **Keyboard:** Space toggles play/pause, ArrowLeft/ArrowRight step the timeline by 0.2 s, Delete removes the selected clip, Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z undo and redo. None of these fire while a text field, a number field, a select or the script box has focus.
 - **Empty State:** An empty script box shows a full example prompt as the placeholder and three tappable example chips that build a scene at once.
 - **Toasts:** Messages stack up to three and expire on their own instead of overlapping.
-- **Page Metadata:** Inline SVG favicon, `description`, `theme-color`, Open Graph title and description, and a quiet footer that shows v0.7.1.
+- **Viewport Height:** `body` uses `100dvh` with a `100vh` fallback, so the newest Chrome toolbars do not cut off the bottom panel. A `ResizeObserver` and a CSS 100% canvas size keep the drawing buffer matched to the container after layout changes.
+- **Page Metadata:** Inline SVG favicon, `description`, `theme-color`, Open Graph title and description, and a quiet footer that shows v0.8.0.
 
 ## 3. Critical Architecture Rules
 
@@ -100,7 +104,15 @@ Repeats are capped at 8 clips per clause and the timeline at 200 clips. A clause
 
 ## 5. Verification Status
 
-### Verified in a browser (headless Chrome, 1280 px and 360 px wide) on 2026-12-13
+### Verified in a browser (headless Chrome) on 2026-12-13, v0.8.0
+- A real rigged GLB (`RobotExpressive.glb`, 464 KB, 14 embedded clips) imported through the file input. Status showed the file name, the scale control appeared, and the mapping selects listed the real clip names with Idle auto-matched.
+- Slider and number input stayed in sync at 0.35, 1.1, 2.5 and 0.35 again, and the model visibly changed size in the viewport.
+- The character bar and Clip Settings were both fully visible without scrolling at 1024 × 768 and 1280 × 800.
+- Export dialog: 7.2 s timeline at 1280 × 720 and 30 FPS produced a 1,352,719-byte WebM download; progress reached 100% and the dialog reported the result.
+- At 360 × 640, 360 × 740, 390 × 844, 768 × 700 and 1024 × 768 the footer ended at the window bottom with no page or horizontal scroll.
+- The canvas resized with the window (1280 and 900 px checked) instead of keeping its load width.
+
+### Verified in a browser (headless Chrome, 1280 px and 360 px wide) on 2026-12-13, v0.7.1
 - Page loads with a WebGL canvas; the example chips build a timeline.
 - Play/pause, scrubber steps, Space, ArrowLeft/ArrowRight, Delete, Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z behave as described, and the shortcuts stay inactive while typing in the script box.
 - Select, duplicate, move left/right and delete update the timeline; undo and redo restore the earlier clip lists.
@@ -121,6 +133,6 @@ Repeats are capped at 8 clips per clause and the timeline at 200 clips. A clause
 - A real Puter.js request, its real 45 s timeout, and the AI correction step.
 - Safari or iOS recording (the MP4 branch).
 - Real phones and touch input.
-- GLB import and animation mapping after this change.
+- GLB import with rigs other than the tested robot, and the procedural bone override path.
 
 Report source checks and runtime checks separately. A successful commit is not proof that the app works on a user's device.

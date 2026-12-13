@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ScriptMotion 3D — Script-to-Animation Studio v0.7.1</title>
+  <title>ScriptMotion 3D — Script-to-Animation Studio v0.8.0</title>
   <meta name="description" content="Turn a written script into a 3D animated scene in the browser. Build a timeline, adjust each clip, and export a video." />
   <meta name="theme-color" content="#090b10" />
   <meta property="og:type" content="website" />
@@ -35,6 +35,8 @@
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body { margin: 0; padding: 0; height: 100%; background-color: #090b10; color: #e2e8f0; overflow-x: hidden; }
+    /* Chrome/Android now uses the dynamic viewport: 100vh is taller than the visible area, which cut off the bottom panel. */
+    body { height: 100vh; height: 100dvh; overflow: hidden; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     /* Custom thin scrollbar */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -107,9 +109,11 @@
     #canvasContainer { position: absolute; inset: 0; }
     #canvasContainer canvas { width: 100%; height: 100%; }
     #bottomEditorPanel { overscroll-behavior: contain; }
+    #exportDialog > div { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+    /* Short windows: let the viewport keep some height instead of pushing the panel off-screen. */
+    @media (max-height: 720px) { #bottomEditorPanel { min-height: 0; } }
+    @media (min-width: 1024px) { #bottomEditorPanel { height: 54%; max-height: 64%; overflow-y: hidden; } }
     @media (max-width: 1023px) {
-      #editorSidebar { position: absolute; z-index: 30; top: 0; right: 0; bottom: 0; width: min(88vw,360px); max-height: none; border-left: 1px solid rgba(148,163,184,.2); border-top: 0; }
-      #editorSidebar.is-collapsed { display: none; }
       #bottomEditorPanel { height: 52%; min-height: 220px; max-height: 62%; }
     }
     /* --- Polish layer: touch targets, panels, states -------------------- */
@@ -147,8 +151,6 @@
       color: #cbd5e1;
     }
     #viewportMessage.is-hidden { display: none; }
-    #sidebarToggleWrap { position: absolute; top: 12px; right: 12px; z-index: 20; }
-    @media (min-width: 1024px) { #sidebarToggleWrap { right: calc(350px + 12px); } }
     .example-chip {
       display: inline-flex;
       align-items: center;
@@ -173,7 +175,7 @@
     }
   </style>
 </head>
-<body class="flex flex-col h-screen bg-[#090b10] text-slate-200 font-sans select-none">
+<body class="flex flex-col bg-[#090b10] text-slate-200 font-sans select-none">
 
   <!-- TOP STUDIO HEADER -->
   <header class="flex items-center justify-between gap-1.5 px-2.5 sm:px-5 py-2.5 bg-[#0e1219] border-b border-slate-800/80 shrink-0 z-20">
@@ -186,7 +188,7 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="whitespace-nowrap text-sm sm:text-base font-bold tracking-tight text-white">ScriptMotion <span class="text-sky-400">3D</span></h1>
-          <span class="hidden sm:inline text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.7.1</span>
+          <span class="hidden sm:inline text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v0.8.0</span>
         </div>
         <p class="text-[11px] text-slate-400 hidden sm:block">Procedural Script-to-Animation Studio</p>
       </div>
@@ -207,16 +209,6 @@
         <span id="exportBtnText">Export</span>
         <span class="hidden sm:inline">Video</span>
       </button>
-      <div class="relative">
-        <button id="exportSettingsToggle" type="button" aria-expanded="false" aria-controls="exportSettingsPanel" title="Video export settings" class="ml-1 rounded-lg border border-slate-700 bg-slate-800/90 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/50 hover:bg-slate-700">⚙</button>
-        <div id="exportSettingsPanel" class="hidden absolute right-0 top-11 z-50 w-64 rounded-xl border border-slate-700/80 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-2xl">
-          <div class="mb-3 flex items-center justify-between"><span class="text-xs font-bold text-white">Video Export Settings</span><button id="closeExportSettings" type="button" class="rounded px-2 py-1 text-slate-400 transition hover:bg-slate-800 hover:text-white">✕</button></div>
-          <label class="mb-3 block"><span class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Resolution</span><select id="exportResolution" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="1280x720">720p · 1280 × 720</option><option value="1920x1080" selected>1080p · 1920 × 1080</option><option value="2560x1440">1440p · 2560 × 1440</option></select></label>
-          <label class="mb-3 block"><span class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Frame Rate</span><select id="exportFPS" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label>
-          <label class="mb-3 block"><span class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Video Bitrate</span><select id="exportBitrate" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="5000000">5 Mbps</option><option value="10000000" selected>10 Mbps</option><option value="20000000">20 Mbps</option></select></label>
-          <p class="text-[10px] leading-relaxed text-slate-500">Higher resolution and bitrate increase render load and file size.</p>
-        </div>
-      </div>
     </div>
   </header>
 
@@ -256,84 +248,41 @@
       </div>
     </section>
 
-      <div id="sidebarToggleWrap"><button id="toggleSidebarBtn" type="button" aria-expanded="true" aria-controls="editorSidebar" class="rounded-lg border border-slate-700/80 bg-slate-900/80 px-3 py-2 text-[11px] font-semibold text-slate-200 shadow-lg backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-800">Hide Editor Tools</button></div>
-    <aside id="editorSidebar" class="editor-sidebar w-full flex-none max-h-[42vh] shrink-0 overflow-y-auto border-t border-white/10 bg-slate-950/75 p-3 shadow-2xl backdrop-blur-2xl lg:w-[350px] lg:max-h-none lg:border-l lg:border-t-0">
-      <div class="mb-3 flex items-center justify-between gap-2"><div><div class="text-xs font-bold uppercase tracking-[0.16em] text-slate-100">Character Setup</div><p class="mt-1 text-[10px] text-slate-500">Model import · animation mapping · bone controls</p></div><div class="flex items-center gap-1.5"><span class="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[9px] font-mono text-slate-400">TOOLS</span><button id="closeSidebarBtn" type="button" class="lg:hidden rounded-lg border border-slate-700 bg-slate-900 px-2 text-xs font-semibold text-slate-200 hover:bg-slate-800" aria-label="Close editor tools">✕</button></div></div>
-      <div class="space-y-3"><div class="rounded-xl border border-violet-500/25 bg-violet-500/5 p-3">
-<div class="mb-2"><div class="text-[10px] font-semibold uppercase tracking-wider text-violet-300">Character Model</div><p class="mt-1 text-[10px] text-slate-400">Import a GLB/GLTF character and adjust its scale.</p></div>
-<div class="flex flex-wrap items-center gap-2"><button id="loadGLBBtn" type="button" class="min-h-9 rounded-lg bg-violet-500/20 border border-violet-400/50 px-3 text-xs font-semibold text-violet-100 transition hover:bg-violet-500/30">＋ Load GLB</button><input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" /><span id="glbImportStatus" class="min-w-0 flex-1 text-[10px] text-slate-400">No model imported</span></div>
 
-        <div id="glbImportToolbar" class="mt-3">
-
-          <div id="glbSizeControl" class="hidden flex-1 min-w-[230px] rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
-            <div class="flex items-center justify-between gap-2">
-              <label for="glbSizeSlider" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Scale Multiplier</label>
-              <span id="glbSizeValue" class="text-[10px] font-mono text-emerald-200">1.000x</span>
-            </div>
-            <input id="glbSizeSlider" type="range" min="0.001" max="5" step="0.001" value="1" class="mt-2 w-full" />
-            <div class="mt-1 flex items-center gap-2">
-              <span class="text-[9px] text-slate-500">Exact multiplier</span>
-              <input id="glbSizeInput" type="number" min="0.001" max="5" step="0.001" value="1" class="w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs font-mono text-slate-100" />
-              <span class="text-[9px] text-slate-500">×</span>
-            </div>
-            <div class="mt-1 text-[9px] text-slate-500">Applies a direct scale multiplier to the imported character.</div>
-          </div>
-        </div>
-</div>
-        <div id="glbAnimationMappingSection" class="rounded-xl border border-sky-500/25 bg-sky-500/5 p-3">
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">Animation Mapping</span>
-            <div class="flex items-center gap-2">
-              <span class="text-[10px] text-slate-400">Assign imported clips to timeline actions or use procedural bone override</span>
-              <button id="debugBonesBtn" type="button" class="shrink-0 rounded-md border border-slate-600 bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-slate-700">Debug Bones</button>
-            </div>
-          </div>
-          <div class="mb-2 flex flex-wrap items-end gap-2">
-            <label for="glbBoneAxisFix" class="flex min-w-0 flex-1 flex-col gap-1">
-              <span class="text-[11px] font-medium text-slate-300">Bone Axis Fix (X,Y,Z)</span>
-              <input id="glbBoneAxisFix" type="text" value="1, 1, 1" placeholder="1, -1, 1"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:border-sky-500 focus:outline-none" />
-            </label>
-            <button id="applyGlbBoneAxisFix" type="button"
-              class="shrink-0 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25">Apply</button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <label class="flex flex-col gap-1">
-              <span class="text-[11px] font-medium text-slate-300">Idle Action</span>
-              <select id="glbMapIdle" data-action="idle" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
-                <option value="None">[None - Use Bone Override]</option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="text-[11px] font-medium text-slate-300">Walk Action</span>
-              <select id="glbMapWalk" data-action="walk" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
-                <option value="None">[None - Use Bone Override]</option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="text-[11px] font-medium text-slate-300">Run Action</span>
-              <select id="glbMapRun" data-action="run" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
-                <option value="None">[None - Use Bone Override]</option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="text-[11px] font-medium text-slate-300">Attack Action</span>
-              <select id="glbMapAttack" data-action="attack" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
-                <option value="None">[None - Use Bone Override]</option>
-              </select>
-            </label>
-          </div>
-        </div></div>
-    </aside>
     </div>
     <section id="bottomEditorPanel" class="h-[48%] min-h-[250px] max-h-[58%] shrink-0 overflow-y-auto border-t border-slate-700/80 bg-[#0c1017]">
-      <!-- Mobile panel tabs: only one panel shows below 640px -->
-      <div id="mobileTabBar" class="sm:hidden sticky top-0 z-10 grid grid-cols-3 gap-1 border-b border-slate-800/80 bg-[#0c1017]/95 p-2 backdrop-blur">
-        <button type="button" data-mobile-tab="timeline" aria-selected="true" class="mobile-tab-btn is-active rounded-lg border border-sky-500/40 bg-slate-800 px-2 text-xs font-semibold text-slate-200">Timeline</button>
-        <button type="button" data-mobile-tab="clip" aria-selected="false" class="mobile-tab-btn rounded-lg border border-transparent px-2 text-xs font-semibold text-slate-400">Clip</button>
-        <button type="button" data-mobile-tab="script" aria-selected="false" class="mobile-tab-btn rounded-lg border border-transparent px-2 text-xs font-semibold text-slate-400">Script</button>
+      <!-- CHARACTER BAR: always visible, so the model scale stays in view while clips are edited -->
+      <div class="sticky top-0 z-20">
+      <div id="modelBar" class="border-b border-slate-800/80 bg-[#0e131c] px-3 py-2 sm:px-4">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-violet-300">Character</span>
+          <button id="loadGLBBtn" type="button" class="rounded-lg border border-violet-400/50 bg-violet-500/20 px-3 text-xs font-semibold text-violet-100 transition hover:bg-violet-500/30">＋ Load GLB</button>
+          <input id="loadGLBInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" class="hidden" />
+          <span id="glbImportStatus" class="min-w-0 flex-1 truncate text-[10px] text-slate-400">No model imported. The knight is shown.</span>
+          <div id="glbImportToolbar" class="w-full sm:min-w-[300px] sm:flex-1">
+            <div id="glbSizeControl" class="hidden rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-2.5 py-1.5">
+              <div class="flex items-center gap-2.5">
+                <label for="glbSizeSlider" title="Direct multiplier on the imported model. 1.000x keeps its own size." class="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Scale ×</label>
+                <input id="glbSizeSlider" type="range" min="0.001" max="5" step="0.001" value="1" class="min-w-[100px] flex-1" />
+                <span id="glbSizeValue" class="w-14 text-right text-[11px] font-mono text-emerald-200">1.000×</span>
+                <input id="glbSizeInput" type="number" min="0.001" max="5" step="0.001" value="1" aria-label="Exact scale multiplier" class="w-20 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-xs font-mono text-slate-100" />
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
+      <!-- Mobile panel tabs: only one panel shows below 640px -->
+      <div id="mobileTabBar" class="sm:hidden grid grid-cols-4 gap-1 border-b border-slate-800/80 bg-[#0c1017]/95 p-2 backdrop-blur">
+        <button type="button" data-mobile-tab="timeline" aria-selected="true" class="mobile-tab-btn is-active rounded-lg border border-sky-500/40 bg-slate-800 px-1 text-[11px] font-semibold text-slate-200">Timeline</button>
+        <button type="button" data-mobile-tab="clip" aria-selected="false" class="mobile-tab-btn rounded-lg border border-transparent px-1 text-[11px] font-semibold text-slate-400">Clip</button>
+        <button type="button" data-mobile-tab="tools" aria-selected="false" class="mobile-tab-btn rounded-lg border border-transparent px-1 text-[11px] font-semibold text-slate-400">Mapping</button>
+        <button type="button" data-mobile-tab="script" aria-selected="false" class="mobile-tab-btn rounded-lg border border-transparent px-1 text-[11px] font-semibold text-slate-400">Script</button>
+      </div>
+      </div>
+
+      <div class="flex flex-col lg:h-full lg:flex-row">
+        <div class="min-w-0 lg:h-full lg:flex-1 lg:overflow-y-auto">
       <!-- TIMELINE PANEL -->
       <div id="panelTimeline" class="editor-panel">
       <div class="p-3 sm:p-4 border-b border-slate-800/80 bg-[#0e131c]">
@@ -399,18 +348,7 @@
       </div>
       <!-- END TIMELINE PANEL -->
 
-      <!-- CLIP SETTINGS PANEL -->
-      <div id="panelClip" class="editor-panel is-hidden-mobile p-3 sm:p-4 border-b border-slate-800/80">
-        <div id="clipSettingsPanel" class="rounded-xl border border-slate-700/80 bg-slate-950/80 p-3" aria-live="polite">
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <div><div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Clip Settings</div><div id="clipSettingsAction" class="text-sm font-semibold text-slate-100">Select a clip</div></div>
-            <span id="clipSettingsIndex" class="text-[10px] font-mono text-slate-500"></span>
-          </div>
-          <div id="clipSettingsControls" class="space-y-2"></div>
-          <p id="clipSettingsHint" class="mt-2 text-[10px] text-slate-500">Select a timeline block to edit its movement parameters.</p>
-        </div>
-      </div>
-
+      <!-- CLIP + CHARACTER + SCRIPT: side by side on desktop, one tab at a time on a phone -->
       <!-- SCRIPT PANEL -->
       <div id="panelScript" class="editor-panel is-hidden-mobile">
       <div class="flex flex-col gap-3 p-3 sm:p-4"><div class="p-3 sm:p-4 flex-1 flex flex-col gap-3">
@@ -479,14 +417,123 @@
         </div>
       </div></div>
       </div>
+        </div>
+        <div class="lg:h-full lg:w-[360px] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-slate-800/80">
+      <!-- CLIP SETTINGS PANEL -->
+      <div id="panelClip" class="editor-panel is-hidden-mobile p-3 sm:p-4 border-b border-slate-800/80">
+        <div id="clipSettingsPanel" class="rounded-xl border border-slate-700/80 bg-slate-950/80 p-3" aria-live="polite">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div><div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Clip Settings</div><div id="clipSettingsAction" class="text-sm font-semibold text-slate-100">Select a clip</div></div>
+            <span id="clipSettingsIndex" class="text-[10px] font-mono text-slate-500"></span>
+          </div>
+          <div id="clipSettingsControls" class="space-y-2"></div>
+          <p id="clipSettingsHint" class="mt-2 text-[10px] text-slate-500">Select a timeline block to edit its movement parameters.</p>
+        </div>
+      </div>
+
+
+      <!-- ANIMATION MAPPING PANEL: clip mapping and bone tools. The character bar above holds the scale. -->
+      <div id="panelTools" class="editor-panel is-hidden-mobile border-b border-slate-800/80 p-3 sm:p-4 lg:border-b-0 lg:border-r">
+        <div id="glbAnimationMappingSection" class="rounded-xl border border-sky-500/25 bg-sky-500/5 p-3">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">Animation Mapping</span>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] text-slate-400">Assign imported clips to timeline actions or use procedural bone override</span>
+              <button id="debugBonesBtn" type="button" class="shrink-0 rounded-md border border-slate-600 bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-slate-700">Debug Bones</button>
+            </div>
+          </div>
+          <div class="mb-2 flex flex-wrap items-end gap-2">
+            <label for="glbBoneAxisFix" class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Bone Axis Fix (X,Y,Z)</span>
+              <input id="glbBoneAxisFix" type="text" value="1, 1, 1" placeholder="1, -1, 1"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:border-sky-500 focus:outline-none" />
+            </label>
+            <button id="applyGlbBoneAxisFix" type="button"
+              class="shrink-0 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25">Apply</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Idle Action</span>
+              <select id="glbMapIdle" data-action="idle" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Walk Action</span>
+              <select id="glbMapWalk" data-action="walk" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Run Action</span>
+              <select id="glbMapRun" data-action="run" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-slate-300">Attack Action</span>
+              <select id="glbMapAttack" data-action="attack" class="glb-map-select w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none">
+                <option value="None">[None - Use Bone Override]</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </div>
+
+        </div>
+      </div>
     </section>
   </main>
 
   <!-- QUIET FOOTER -->
   <footer class="shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 border-t border-slate-800/60 text-[10px] text-slate-600">
     <span>ScriptMotion 3D · single-file studio</span>
-    <span class="font-mono">v0.7.1</span>
+    <span class="font-mono">v0.8.0</span>
   </footer>
+
+  <!-- EXPORT DIALOG -->
+  <div id="exportDialog" class="hidden fixed inset-0 z-50 items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="exportDialogTitle">
+    <div class="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl border border-slate-700/80 bg-[#0d1219] p-4 shadow-2xl sm:max-w-md sm:rounded-2xl">
+      <div class="mb-3 flex items-start justify-between gap-3">
+        <div>
+          <h2 id="exportDialogTitle" class="text-sm font-bold text-white">Export video</h2>
+          <p class="mt-1 text-[11px] text-slate-400">Records the 3D view from the first clip to the last.</p>
+        </div>
+        <button id="closeExportDialog" type="button" aria-label="Close export dialog" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-sm font-semibold text-slate-300 hover:bg-slate-800">✕</button>
+      </div>
+
+      <div class="space-y-2">
+        <label class="flex items-center justify-between gap-3">
+          <span class="text-xs font-medium text-slate-300">Resolution</span>
+          <select id="exportResolution" class="w-40 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="1280x720">720p · 1280 × 720</option><option value="1920x1080" selected>1080p · 1920 × 1080</option><option value="2560x1440">1440p · 2560 × 1440</option></select>
+        </label>
+        <label class="flex items-center justify-between gap-3">
+          <span class="text-xs font-medium text-slate-300">Frame rate</span>
+          <select id="exportFPS" class="w-40 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select>
+        </label>
+        <label class="flex items-center justify-between gap-3">
+          <span class="text-xs font-medium text-slate-300">Bitrate</span>
+          <select id="exportBitrate" class="w-40 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-emerald-400"><option value="5000000">5 Mbps</option><option value="10000000" selected>10 Mbps</option><option value="20000000">20 Mbps</option></select>
+        </label>
+      </div>
+
+      <div class="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-[11px]">
+        <span class="text-slate-400">Length <span id="exportDuration" class="font-mono text-slate-200">0.0 s</span></span>
+        <span class="text-slate-400">About <span id="exportEstimate" class="font-mono text-slate-200">–</span></span>
+      </div>
+
+      <div id="exportProgressWrap" class="mt-3 hidden">
+        <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-800"><div id="exportProgressBar" class="h-full w-0 rounded-full bg-emerald-400"></div></div>
+        <p id="exportProgressText" class="mt-2 text-[11px] text-slate-400">Recording…</p>
+      </div>
+
+      <div class="mt-4 flex flex-col gap-2 sm:flex-row-reverse">
+        <button id="startExportBtn" type="button" class="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition hover:from-emerald-400 hover:to-teal-500 disabled:opacity-50 sm:w-auto">Start export</button>
+        <button id="cancelExportBtn" type="button" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-300 transition hover:bg-slate-800 sm:w-auto">Close</button>
+      </div>
+      <p class="mt-2 text-[10px] leading-relaxed text-slate-500">The file downloads when the recording ends. Chrome and Firefox write WebM. Safari writes MP4.</p>
+    </div>
+  </div>
 
   <!-- TOAST NOTIFICATIONS (replace alert()) -->
   <div id="toastBanner" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-50 hidden sm:max-w-xs"></div>
@@ -3068,6 +3115,7 @@
     const mobilePanels = {
       timeline: document.getElementById("panelTimeline"),
       clip: document.getElementById("panelClip"),
+      tools: document.getElementById("panelTools"),
       script: document.getElementById("panelScript")
     };
     const mobileTabButtons = Array.from(document.querySelectorAll(".mobile-tab-btn"));
@@ -3168,28 +3216,77 @@
       }
     });
 
-    const editorSidebar = document.getElementById("editorSidebar");
-    const toggleSidebarBtn = document.getElementById("toggleSidebarBtn");
-    document.getElementById("closeSidebarBtn").addEventListener("click", () => {
-      if (!editorSidebar.classList.contains("is-collapsed")) toggleSidebarBtn.click();
-    });
-    toggleSidebarBtn.addEventListener("click", () => {
-      const collapsed = editorSidebar.classList.toggle("is-collapsed");
-      toggleSidebarBtn.setAttribute("aria-expanded", String(!collapsed));
-      toggleSidebarBtn.textContent = collapsed ? "Show Editor Tools" : "Hide Editor Tools";
-      requestAnimationFrame(handleResize);
-    });
+    // Export dialog: one place for settings, length, size estimate and progress.
+    const exportDialog = document.getElementById("exportDialog");
+    const startExportBtn = document.getElementById("startExportBtn");
+    const exportDurationEl = document.getElementById("exportDuration");
+    const exportEstimateEl = document.getElementById("exportEstimate");
+    const exportProgressWrap = document.getElementById("exportProgressWrap");
+    const exportProgressBar = document.getElementById("exportProgressBar");
+    const exportProgressText = document.getElementById("exportProgressText");
 
-    const exportSettingsPanel = document.getElementById("exportSettingsPanel");
-    const exportSettingsToggle = document.getElementById("exportSettingsToggle");
-    function setExportSettingsOpen(open) {
-      exportSettingsPanel.classList.toggle("hidden", !open);
-      exportSettingsToggle.setAttribute("aria-expanded", String(open));
+    function readExportSettings() {
+      const [width, height] = document.getElementById("exportResolution").value.split("x").map(Number);
+      return {
+        width,
+        height,
+        fps: Number(document.getElementById("exportFPS").value),
+        bitrate: Number(document.getElementById("exportBitrate").value)
+      };
     }
-    exportSettingsToggle.addEventListener("click", () => setExportSettingsOpen(exportSettingsPanel.classList.contains("hidden")));
-    document.getElementById("closeExportSettings").addEventListener("click", () => setExportSettingsOpen(false));
-    document.addEventListener("pointerdown", event => {
-      if (!exportSettingsPanel.contains(event.target) && !exportSettingsToggle.contains(event.target)) setExportSettingsOpen(false);
+
+    function formatBytes(bytes) {
+      if (!isFinite(bytes) || bytes <= 0) return "–";
+      if (bytes >= 1e9) return (bytes / 1e9).toFixed(1) + " GB";
+      if (bytes >= 1e6) return Math.round(bytes / 1e6) + " MB";
+      return Math.max(1, Math.round(bytes / 1e3)) + " KB";
+    }
+
+    function updateExportSummary() {
+      const { bitrate } = readExportSettings();
+      const seconds = state.totalDuration || 0;
+      exportDurationEl.textContent = seconds.toFixed(1) + " s";
+      exportEstimateEl.textContent = seconds > 0 ? formatBytes((bitrate * seconds) / 8) : "–";
+    }
+
+    function setExportBusy(busy) {
+      startExportBtn.disabled = busy;
+      startExportBtn.textContent = busy ? "Recording…" : "Start export";
+      if (busy) {
+        exportProgressWrap.classList.remove("hidden");
+        exportProgressBar.style.width = "0%";
+        exportProgressText.textContent = "Recording… 0%";
+      }
+    }
+
+    function openExportDialog() {
+      if (state.isRecording) return;
+      if (!state.timeline.length) {
+        showToast("Add clips before you export.");
+        return;
+      }
+      updateExportSummary();
+      exportProgressWrap.classList.add("hidden");
+      exportDialog.classList.remove("hidden");
+      exportDialog.classList.add("flex");
+      startExportBtn.focus();
+    }
+
+    function closeExportDialog() {
+      if (state.isRecording) return;
+      exportDialog.classList.add("hidden");
+      exportDialog.classList.remove("flex");
+    }
+
+    document.getElementById("exportBtn").addEventListener("click", openExportDialog);
+    document.getElementById("closeExportDialog").addEventListener("click", closeExportDialog);
+    document.getElementById("cancelExportBtn").addEventListener("click", closeExportDialog);
+    exportDialog.addEventListener("click", event => { if (event.target === exportDialog) closeExportDialog(); });
+    ["exportResolution", "exportFPS", "exportBitrate"].forEach(id => {
+      document.getElementById(id).addEventListener("change", updateExportSummary);
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !exportDialog.classList.contains("hidden")) closeExportDialog();
     });
 
     // Event Listeners: Camera Presets
@@ -3214,7 +3311,7 @@
     // =========================================================================
     // 10. WEBM VIDEO EXPORT (canvas.captureStream + MediaRecorder)
     // =========================================================================
-    document.getElementById("exportBtn").addEventListener("click", () => {
+    function startExport() {
       if (state.isRecording) return;
       const canvas = renderer ? renderer.domElement : null;
       if (!canvas || !canvas.captureStream || typeof MediaRecorder === "undefined") {
@@ -3280,6 +3377,10 @@
             setTimeout(()=>URL.revokeObjectURL(url),2000);
             showToast(formatLabel()+" video exported at "+targetWidth+"×"+targetHeight+", "+fps+" FPS.");
           }else showToast("The exported video was empty. Try recording again.");
+          setExportBusy(false);
+          exportProgressBar.style.width="100%";
+          exportProgressText.textContent=blob.size ? "Export finished. The file is in your downloads." : "The recording was empty. Try again.";
+          exportProgressWrap.classList.remove("hidden");
           state.isRecording=false;state.isPlaying=false;updatePlayPauseUI();
           document.getElementById("recordingOverlay").classList.add("hidden");
           document.getElementById("exportBtnText").textContent="Export";
@@ -3289,11 +3390,13 @@
         document.getElementById("recordingOverlay").classList.remove("hidden");
         document.getElementById("recordingText").textContent="Recording… 0%";
         document.getElementById("exportBtnText").textContent="Recording…";
-        setExportSettingsOpen(false);
+        setExportBusy(true);
         recorder.start(250);
         stopTimer=setInterval(()=>{
           const pct=Math.min(100,Math.round((state.currentTime/Math.max(state.totalDuration,.001))*100));
           document.getElementById("recordingText").textContent="Recording… "+pct+"%";
+          exportProgressBar.style.width=pct+"%";
+          exportProgressText.textContent="Recording… "+pct+"%";
           if(!state.isRecording||state.currentTime>=state.totalDuration-.015){
             clearInterval(stopTimer);
             if(recorder.state==="recording")recorder.stop();
@@ -3307,8 +3410,12 @@
         document.getElementById("recordingOverlay").classList.add("hidden");
         document.getElementById("exportBtnText").textContent="Export";
         showToast("Could not start video recording: "+(error&&error.message?error.message:"unknown error"));
+        setExportBusy(false);
+        exportProgressWrap.classList.add("hidden");
       }
-    });
+    }
+
+    startExportBtn.addEventListener("click", startExport);
 
     // =========================================================================
     // 11. RESPONSIVE RESIZE & ANIMATION LOOP
@@ -3320,9 +3427,16 @@
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       renderer.setSize(width,height,false);
+      // setSize(w, h, false) keeps the old inline px size, which froze the canvas at its load width.
+      renderer.domElement.style.width = "100%";
+      renderer.domElement.style.height = "100%";
     }
 
     window.addEventListener("resize", handleResize);
+    // Panels can change size without a window resize (tabs, layout breakpoints, phone toolbars).
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => handleResize()).observe(container);
+    }
 
     let lastTimestamp = performance.now();
 
@@ -3388,9 +3502,6 @@
       }
       updateEmptyState();
       showMobilePanel("timeline");
-
-      // The tools sidebar starts closed on small screens so it does not cover the viewport.
-      if (window.innerWidth < 1024 && !editorSidebar.classList.contains("is-collapsed")) toggleSidebarBtn.click();
 
       undoStack.length = 0;
       redoStack.length = 0;
