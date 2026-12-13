@@ -311,6 +311,14 @@
               Loop: ON
             </button>
 
+            <!-- Playback Speed -->
+            <select id="playbackSpeedSelect" title="Playback speed" class="px-2 py-2 rounded-lg bg-slate-800 border border-slate-700/70 text-slate-200 text-xs font-medium transition">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2x</option>
+            </select>
+
             <!-- Undo / Redo -->
             <div class="ml-1 flex items-center gap-1">
               <button id="undoBtn" type="button" title="Undo timeline change (Ctrl/Cmd+Z)" aria-label="Undo" disabled class="px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 text-base font-bold transition">↶</button>
@@ -580,7 +588,9 @@
       totalDuration: 0,
       currentTime: 0,
       isPlaying: true,
-      loop: true,
+             loop: true,
+       playbackSpeed: 1,
+
       cameraMode: "orbit", // 'orbit' | 'follow' | 'side' | 'closeup'
       showProps: true,
       isRecording: false,
@@ -2802,8 +2812,14 @@
       e.currentTarget.textContent = `Loop: ${state.loop ? "ON" : "OFF"}`;
       e.currentTarget.className = state.loop
         ? "px-2.5 py-2 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/40 text-xs font-medium transition"
-        : "px-2.5 py-2 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 text-xs font-medium transition";
+                 : "px-2.5 py-2 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 text-xs font-medium transition";
     });
+
+    document.getElementById("playbackSpeedSelect").addEventListener("change", (event) => {
+      const value = Number(event.target.value);
+      state.playbackSpeed = Number.isFinite(value) && value > 0 ? value : 1;
+    });
+
 
     timelineScrubber.addEventListener("input", (e) => {
       if (state.isRecording) return;
@@ -3749,13 +3765,14 @@
       const dt = Math.min((now - lastTimestamp) / 1000, 0.1);
       lastTimestamp = now;
 
+      const speed = state.playbackSpeed || 1;
       if (glbMixer) {
-        glbMixer.timeScale = state.isPlaying ? 1 : 0;
+        glbMixer.timeScale = state.isPlaying ? speed : 0;
         glbMixer.update(dt);
       }
 
       if (state.isPlaying && state.totalDuration > 0) {
-        state.currentTime += dt;
+        state.currentTime += dt * speed;
         if (state.currentTime >= state.totalDuration) {
           if (state.isRecording) {
             state.currentTime = state.totalDuration;
