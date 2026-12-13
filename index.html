@@ -2503,7 +2503,7 @@
         });
 
         // Touch drag support for mobile.
-        block.style.touchAction = "none";
+        block.style.touchAction = "pan-y";
         block.addEventListener("touchstart", event => {
           if (event.touches.length !== 1) return;
           timelineDragIndex = idx;
