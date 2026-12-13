@@ -266,7 +266,10 @@
         <div id="glbAnimationMappingSection" class="hidden rounded-xl border border-sky-500/25 bg-sky-500/5 p-3">
           <div class="flex items-center justify-between gap-2 mb-2">
             <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">Animation Mapping</span>
-            <span class="text-[10px] text-slate-400">Map actions to GLB clips or bone override</span>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] text-slate-400">Map actions to GLB clips or bone override</span>
+              <button id="debugBonesBtn" type="button" class="shrink-0 rounded-md border border-slate-600 bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-slate-700">Debug Bones</button>
+            </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <label class="flex flex-col gap-1">
@@ -812,42 +815,49 @@
     // Accepted bone names after normalisation (lowercase, side/prefix/separators removed).
     // Earlier entries win when several bones match the same slot (e.g. Spine before Spine2).
     const GLB_BONE_PARTS = [
-      { part: "torso",   sided: false, names: ["spine", "spine0", "chest", "torso", "spine1", "spine2", "upperchest"] },
-      { part: "head",    sided: false, names: ["head"] },
-      { part: "Arm",     sided: true,  names: ["arm", "upperarm", "uparm", "armupper"] },
-      { part: "ForeArm", sided: true,  names: ["forearm", "lowerarm", "lowarm", "armlower", "elbow"] },
-      { part: "UpLeg",   sided: true,  names: ["upleg", "upperleg", "thigh", "legupper"] },
-      { part: "Leg",     sided: true,  names: ["leg", "lowerleg", "lowleg", "calf", "shin", "leglower"] }
+      { part: "torso", sided: false, names: ["spine", "chest", "torso", "upperchest"] },
+      { part: "head", sided: false, names: ["head"] },
+      { part: "Arm", sided: true, names: ["arm", "upperarm", "uparm", "armupper", "clavicle", "shoulder"] },
+      { part: "ForeArm", sided: true, names: ["forearm", "lowerarm", "lowarm", "armlower", "elbow"] },
+      { part: "UpLeg", sided: true, names: ["upleg", "upperleg", "thigh", "legupper"] },
+      { part: "Leg", sided: true, names: ["leg", "lowerleg", "lowleg", "calf", "shin", "leglower"] }
     ];
 
     const _glbPoseEuler = new THREE.Euler();
     const _glbPoseDelta = new THREE.Quaternion();
 
-    // "mixamorigRightForeArm", "upper_armL", "forearm.L", "LeftUpLeg" -> { side, base }
+    // Normalises Mixamo, Character Creator, Bip01, and common suffix-side bone names.
     function classifyGLBBoneName(rawName) {
-      let name = String(rawName || "");
+      let name = String(rawName || "").trim();
       name = name.slice(Math.max(name.lastIndexOf("|"), name.lastIndexOf(":")) + 1);
-      name = name.replace(/^mixamorig\d*[:_]?/i, "");
+      name = name.replace(/^(?:(?:mixamorig|cc[_-]?base|bip)\d*)[_:\-]*/i, "");
+
       let side = null;
-      // camelCase / sanitised suffix such as "UpperArmL" or "forearmR"
-      const suffix = /[a-z0-9]([LR])$/.exec(name);
+      if (/left/i.test(name)) side = "left";
+      else if (/right/i.test(name)) side = "right";
+
+      const suffix = /(?:[_\-. ]?)([LR])$/i.exec(name);
       if (suffix) {
-        side = suffix[1] === "L" ? "left" : "right";
-        name = name.slice(0, -1);
+        side = suffix[1].toLowerCase() === "l" ? "left" : "right";
+        name = name.slice(0, suffix.index);
       }
-      const lower = name.toLowerCase();
-      if (lower.indexOf("left") !== -1) side = "left";
-      else if (lower.indexOf("right") !== -1) side = "right";
-      const tokens = lower.replace(/left|right/g, " ").split(/[^a-z0-9]+/).filter(Boolean);
+
+      const tokens = name.toLowerCase()
+        .replace(/left|right/g, " ")
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean);
       const kept = [];
-      for (const token of tokens) {
+
+      for (let token of tokens) {
+        if (/^bip\d*$/.test(token) || /^ccbase\d*$/.test(token)) continue;
         if (token === "l" || token === "r") {
           if (!side) side = token === "l" ? "left" : "right";
           continue;
         }
-        if (/^\d+$/.test(token)) continue;
-        kept.push(token);
+        token = token.replace(/\d+$/, "");
+        if (token) kept.push(token);
       }
+
       return { side, base: kept.join("") };
     }
 
@@ -893,6 +903,32 @@
       console.info("[ScriptMotion3D] GLB bones mapped:",
         Object.keys(bones).map(key => key + " = " + bones[key].name).join(", ") || "none");
       return bones;
+    }
+
+    function debugGLBBones() {
+      const mappedBones = Object.values(state.glbBones || {});
+      const rawBoneNames = [];
+
+      if (loadedGLBModel) {
+        loadedGLBModel.traverse(object => {
+          if (object.isBone === true || object.type === "Bone") {
+            rawBoneNames.push(object.name || "(unnamed bone)");
+          }
+        });
+      }
+
+      const mappedNames = mappedBones.map(bone => bone.name || "(unnamed)");
+      let report = mappedBones.length
+        ? "Mapped bones (" + mappedBones.length + "):\\n" + mappedNames.slice(0, 15).join("\\n") + "\\n\\n"
+        : "No bones mapped.\\n\\n";
+
+      report += "Raw skeleton bones (" + rawBoneNames.length + "):\\n";
+      report += rawBoneNames.length
+        ? rawBoneNames.slice(0, 15).join("\\n")
+        : "No skeleton bones found.";
+
+      console.info("[ScriptMotion3D] Bone diagnostics:", { mapped: mappedNames, raw: rawBoneNames });
+      window.prompt("GLB Bone Diagnostics", report);
     }
 
     function resetGLBBonesToRest() {
@@ -1094,8 +1130,14 @@
       });
     });
 
+    document.getElementById("debugBonesBtn").addEventListener("click", debugGLBBones);
+
     function loadGLBFile(file) {
       if (!file) return;
+
+      if (file.size > 30 * 1024 * 1024) {
+        showToast("Warning: Large model. Mobile performance may suffer.");
+      }
       const objectURL = URL.createObjectURL(file);
       glbLoader.load(objectURL, gltf => {
         URL.revokeObjectURL(objectURL);
