@@ -824,7 +824,7 @@
     // Accepted bone names after normalisation (lowercase, side/prefix/separators removed).
     // Earlier entries win when several bones match the same slot (e.g. Spine before Spine2).
     const GLB_BONE_PARTS = [
-      { part: "torso", sided: false, names: ["spine", "chest", "torso", "upperchest"] },
+      { part: "torso", sided: false, names: ["spine", "chest", "torso", "upperchest", "pelvis"] },
       { part: "head", sided: false, names: ["head"] },
       { part: "Arm", sided: true, names: ["arm", "upperarm", "uparm", "armupper", "clavicle", "shoulder"] },
       { part: "ForeArm", sided: true, names: ["forearm", "lowerarm", "lowarm", "armlower", "elbow"] },
@@ -837,35 +837,26 @@
 
     // Normalises Mixamo, Character Creator, Bip01, and common suffix-side bone names.
     function classifyGLBBoneName(rawName) {
-      let name = String(rawName || "").trim();
-      name = name.slice(Math.max(name.lastIndexOf("|"), name.lastIndexOf(":")) + 1);
-      name = name.replace(/^(?:(?:mixamorig|cc[_-]?base|bip)\d*)[_:\-]*/i, "");
+      const name = String(rawName || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+
+      const noiseTokens = new Set(["rig", "lynx", "joint", "jnt", "def", "bip", "root"]);
+      let tokens = name.split(/\s+/).filter(Boolean);
+      tokens = tokens.filter(token => !noiseTokens.has(token));
 
       let side = null;
-      if (/left/i.test(name)) side = "left";
-      else if (/right/i.test(name)) side = "right";
-
-      const suffix = /(?:[_\-. ]?)([LR])$/i.exec(name);
-      if (suffix) {
-        side = suffix[1].toLowerCase() === "l" ? "left" : "right";
-        name = name.slice(0, suffix.index);
+      if (tokens.includes("left") || tokens.includes("l")) {
+        side = "left";
+      } else if (tokens.includes("right") || tokens.includes("r")) {
+        side = "right";
       }
 
-      const tokens = name.toLowerCase()
-        .replace(/left|right/g, " ")
-        .split(/[^a-z0-9]+/)
+      const kept = tokens
+        .filter(token => token !== "left" && token !== "right" && token !== "l" && token !== "r")
+        .map(token => token.replace(/\d+$/, ""))
         .filter(Boolean);
-      const kept = [];
-
-      for (let token of tokens) {
-        if (/^bip\d*$/.test(token) || /^ccbase\d*$/.test(token)) continue;
-        if (token === "l" || token === "r") {
-          if (!side) side = token === "l" ? "left" : "right";
-          continue;
-        }
-        token = token.replace(/\d+$/, "");
-        if (token) kept.push(token);
-      }
 
       return { side, base: kept.join("") };
     }
