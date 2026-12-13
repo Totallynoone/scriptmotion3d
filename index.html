@@ -1052,7 +1052,6 @@
     let loadedGLB = null; // Outer transform wrapper; animation cannot overwrite its scale.
     let loadedGLBModel = null; // Actual imported glTF scene controlled by AnimationMixer.
     let loadedGLBOffset = null; // Stable centering/grounding pivot outside animated root.
-    let loadedGLBGroundOffset = 0;
     let loadedGLBBaseHeight = 1.8; // Unscaled bounding-box height (knight height ~1.8 units)
     let glbMixer = null;
     let glbAnimationClips = [];
@@ -2501,6 +2500,7 @@
           const from = timelineDragIndex;
           if (from === null || from === idx) return;
           moveTimelineClip(from, idx);
+        });
 
         // Touch drag support for mobile.
         block.style.touchAction = "none";
@@ -2550,7 +2550,6 @@
           timelineDragIndex = null;
           timelineTouchTarget = null;
           timelineTouchMoved = false;
-        });
         });
         const heading = document.createElement("div");
         heading.className = "timeline-clip-heading flex-col gap-0.5 px-0.5";
